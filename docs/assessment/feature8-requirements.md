@@ -4,6 +4,11 @@ Standard: [DWMS Sub-Module Catalogue](../../SUB_MODULES.md), Feature 8 — Backu
 This review maps the assignment requirements to evidence. The catalogue does not
 provide numeric grading weights.
 
+## Student identity
+
+LEKEANYI KERRING ATABONG — ICTU20241839 (@lekeanyiKerring).
+The student confirms that the course assignment covers IMP, TEST and DOC for Feature 8.
+
 ## Assignment
 
 | Item | Catalogue requirement | Submission |
@@ -45,7 +50,7 @@ for results and the downloadable tutorial output.
 | One branch and PR per role | Three prescribed branches and three separate PRs. |
 | Role boundaries | DOC changes only `docs/`; TEST changes only `tests/`; all `.github/workflows/` changes belong to IMP. |
 | WIP title and `wip` label | The submissions started as draft/WIP and were later marked ready for review at the author's request. The author cannot apply upstream labels. Fork review records carry the initial `wip` label. |
-| Discussion claim for each role | [IMP #4](https://github.com/lekeanyiKerring/Distributed-Waste-Management-System/discussions/4), [TEST #5](https://github.com/lekeanyiKerring/Distributed-Waste-Management-System/discussions/5), [DOC #6](https://github.com/lekeanyiKerring/Distributed-Waste-Management-System/discussions/6). |
+| Discussion claim for each role | [IMP #64](https://github.com/sas-bergson/Distributed-Waste-Management-System/discussions/64), [TEST #65](https://github.com/sas-bergson/Distributed-Waste-Management-System/discussions/65), [DOC #66](https://github.com/sas-bergson/Distributed-Waste-Management-System/discussions/66). Earlier fork claims remain historical records. |
 | Claim before branch creation | Claims were posted after publication because repository/CLI authorization was completed later. The timestamps must not be represented as a different sequence. |
 | First TEST artifact | The test file precedes the README in branch history. The workflow has been moved to IMP. Missing implementation causes an explicit failure. |
 | First DOC artifact | The outline commit precedes the completed runbook. |
@@ -53,7 +58,21 @@ for results and the downloadable tutorial output.
 | 48-hour first deliverable | Commit and Discussion timestamps are available; no earlier claim time is asserted. |
 | Ready set and merged dependencies | The referenced ready-set file is absent from the baseline. Feature 1 is unmerged. Maintainer/course confirmation is required. |
 | Merge target | Upstream `main`: PRs #47, #48 and #49. The earlier fork-local PRs remain review records. |
-| Reviewer and definition of done | WIP PRs await independent review. No approval or merge is claimed. |
+| Reviewer and definition of done | Peer reviews were received. Requested file-scope, test-path and AI-disclosure corrections have been implemented; reviewer acceptance is still required. No approval or merge is claimed. |
+| Student identity | Full name and matriculation number appear prominently in all three upstream PR descriptions. |
+| Current upstream base | Rebased onto upstream `main` at `452c3aa97ca80983746dc723ee9266bd6f351d99` on 30 November 2026. Original author dates and messages are preserved; old/new commit mappings are saved locally. |
+| Branch naming conflict | The catalogue requires its exact branch names, which these PRs use. `CODE_OF_CONDUCT.md` also asks for a student-name component. Maintainer clarification is needed before replacing existing PR branches. |
+
+## Guideline sources and limits
+
+This review also checks [CONTRIBUTING.md](../../CONTRIBUTING.md),
+[CODE_OF_CONDUCT.md](../../CODE_OF_CONDUCT.md) and the
+[PR template](../../.github/PULL_REQUEST_TEMPLATE.md).
+The current contribution guide stops during its bootstrap example; several sections
+listed in its contents are absent. The reviewer-cited `feature-implementation-plan.pdf`
+is not present in the current upstream tree. Its full requirements cannot be
+certified from the available repository files. The reviewer's explicit folder and
+role-scope requests have been followed.
 
 ## Remaining acceptance work
 
