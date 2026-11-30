@@ -5,7 +5,7 @@ on:
     branches: [feat/chore/backup-dr]
   pull_request:
     paths:
-      - tests/backup/**
+      - tests/infra/dr-restore/**
       - infrastructure/backup/**
       - .github/workflows/backup-dr-tests.yml
 
@@ -28,7 +28,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          if test -f tests/backup/test_dr_restore.py; then
+          if test -f tests/infra/dr-restore/test_dr_restore.py; then
             echo 'path=.' >> "$GITHUB_OUTPUT"
             echo "Test commit: $(git rev-parse HEAD)"
           else
@@ -74,12 +74,12 @@ jobs:
         env:
           FEATURE8_TEST_ROOT: ${{ steps.tests.outputs.path }}
         run: |
-          ruff check "$FEATURE8_TEST_ROOT/tests/backup"
-          ruff format --check "$FEATURE8_TEST_ROOT/tests/backup"
-          mypy "$FEATURE8_TEST_ROOT/tests/backup"
+          ruff check "$FEATURE8_TEST_ROOT/tests/infra/dr-restore"
+          ruff format --check "$FEATURE8_TEST_ROOT/tests/infra/dr-restore"
+          mypy "$FEATURE8_TEST_ROOT/tests/infra/dr-restore"
       - name: Run six real PostGIS recovery tests
         env:
           DWMS_RUN_DR_INTEGRATION: '1'
           DWMS_BACKUP_TOOL: ${{ github.workspace }}/${{ steps.implementation.outputs.path }}
           FEATURE8_TEST_ROOT: ${{ steps.tests.outputs.path }}
-        run: python -m unittest discover -s "$FEATURE8_TEST_ROOT/tests/backup" -p 'test_*.py' -v
+        run: python -m unittest discover -s "$FEATURE8_TEST_ROOT/tests/infra/dr-restore" -p 'test_*.py' -v
