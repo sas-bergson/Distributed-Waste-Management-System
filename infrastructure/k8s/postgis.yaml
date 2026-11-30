@@ -1,22 +1,13 @@
 # PostGIS - stateful (ST), single replica, data on a PersistentVolumeClaim.
 apiVersion: v1
-kind: Secret
-metadata:
-  name: postgis-credentials
-type: Opaque
-stringData:
-  # Development values only. Real secret handling is Feature 6 (Secrets management).
-  POSTGRES_USER: dwms
-  POSTGRES_PASSWORD: dwms_dev
-  POSTGRES_DB: dwms
----
-apiVersion: v1
 kind: Service
 metadata:
   name: postgis
   labels:
     app: postgis
 spec:
+  # Headless service for StatefulSet
+  clusterIP: None
   selector:
     app: postgis
   ports:
@@ -57,11 +48,13 @@ spec:
               command: ["sh", "-c", "pg_isready -U $POSTGRES_USER -d $POSTGRES_DB"]
             initialDelaySeconds: 10
             periodSeconds: 5
+            timeoutSeconds: 3
           livenessProbe:
             exec:
               command: ["sh", "-c", "pg_isready -U $POSTGRES_USER -d $POSTGRES_DB"]
             initialDelaySeconds: 30
             periodSeconds: 10
+            timeoutSeconds: 3
           volumeMounts:
             - name: data
               mountPath: /var/lib/postgresql/data
@@ -70,6 +63,7 @@ spec:
               cpu: 100m
               memory: 256Mi
             limits:
+              cpu: 500m
               memory: 512Mi
   volumeClaimTemplates:
     - metadata:
