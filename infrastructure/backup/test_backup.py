@@ -2,6 +2,7 @@
 
 from pathlib import Path
 import subprocess
+import sys
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -104,9 +105,36 @@ class BackupTests(unittest.TestCase):
             backup.docker("--privileged", "pg_dump")
 
     def test_reject_invalid_s3_location(self) -> None:
-        for uri in ["https://example/file", "s3://bucket/", "s3://bucket/a?b=1"]:
+        for uri in [
+            "https://example/file",
+            "s3://bucket/",
+            "s3://bucket/a?b=1",
+            "s3://[broken/archive.dump",
+        ]:
             with self.subTest(uri=uri), self.assertRaises(backup.BackupError):
                 backup.s3_uri(uri)
+
+    def test_malformed_download_uri_returns_cli_error_without_publication(self) -> None:
+        output = Path(self.tmp.name) / "not-created" / "download.dump"
+        result = subprocess.run(
+            [
+                sys.executable,
+                str(Path(backup.__file__).resolve()),
+                "download",
+                "--s3-uri",
+                "s3://[broken/archive.dump",
+                "--output",
+                str(output),
+            ],
+            capture_output=True,
+            text=True,
+            check=False,
+            timeout=10,
+        )
+        self.assertEqual(result.returncode, 1)
+        self.assertTrue(result.stderr.startswith("FAIL:"), result.stderr)
+        self.assertNotIn("Traceback", result.stderr)
+        self.assertFalse(output.parent.exists())
 
     @patch.object(backup.subprocess, "run")
     def test_command_failure_does_not_expose_stderr(self, run) -> None:

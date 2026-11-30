@@ -162,7 +162,12 @@ def restore(container: str, user: str, archive: Path, target: str) -> None:
 
 
 def s3_uri(value: str) -> str:
-    parsed = urlsplit(value)
+    try:
+        parsed = urlsplit(value)
+    except ValueError as exc:
+        raise BackupError(
+            "S3 URI must identify one object: s3://bucket/path/file.dump"
+        ) from exc
     if (
         parsed.scheme != "s3"
         or not parsed.netloc
