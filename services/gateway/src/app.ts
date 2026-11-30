@@ -6,10 +6,13 @@ import Fastify, {
 import { config } from './config/env.js';
 import { AppError } from './shared/errors/app-error.js';
 import { registrationRoutes } from './modules/auth/routes/registration.routes.js';
+import { passwordResetRoutes } from './modules/auth/routes/password-reset.routes.js';
 import type { RegistrationService } from './modules/auth/services/registration.service.js';
+import type { PasswordResetService } from './modules/auth/services/password-reset.service.js';
 
 export async function buildApp(
   registrationService: RegistrationService,
+  passwordResetService?: PasswordResetService,
 ): Promise<FastifyInstance> {
   const app = Fastify({
     logger:
@@ -60,6 +63,13 @@ export async function buildApp(
     prefix: '/api/v1/auth',
     registrationService,
   });
+
+  if (passwordResetService) {
+    await app.register(passwordResetRoutes, {
+      prefix: '/api/v1/auth',
+      passwordResetService,
+    });
+  }
 
   app.get('/health', async () => ({
     status: 'ok',

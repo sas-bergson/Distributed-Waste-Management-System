@@ -13,4 +13,5 @@ export class DuplicateEmailError extends Error {
 export interface CitizenRepository {
   findByEmail(email: string): Promise<Citizen | null>;
   create(input: CreateCitizenInput): Promise<Citizen>;
+  updatePasswordHash?(citizenId: string, passwordHash: string): Promise<void>;
 }

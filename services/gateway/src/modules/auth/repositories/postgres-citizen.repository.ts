@@ -59,4 +59,16 @@ export class PostgresCitizenRepository implements CitizenRepository {
       throw error;
     }
   }
+
+  async updatePasswordHash(
+    citizenId: string,
+    passwordHash: string,
+  ): Promise<void> {
+    await this.pool.query(
+      `UPDATE citizens
+       SET password_hash = $1
+       WHERE id = $2`,
+      [passwordHash, citizenId],
+    );
+  }
 }
