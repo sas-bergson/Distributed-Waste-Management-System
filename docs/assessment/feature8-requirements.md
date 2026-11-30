@@ -24,7 +24,7 @@ provide numeric grading weights.
 | IMP: working code | `infrastructure/backup/backup.py` and `scheduled-backup.sh`; PR #1 | Implemented. Creates and checks archives, restores to new databases and provides S3 upload/download. |
 | IMP: API contract | [CLI reference](../api/backup-cli.md) | All commands, arguments, defaults, effects and exit codes documented. No HTTP API was added; OpenAPI is not applicable. |
 | IMP: unit tests | `infrastructure/backup/test_backup.py`; PR #1 checks | 15 tests passed. |
-| TEST: integration and edge cases | `tests/backup/test_dr_restore.py`; PR #2 checks | Six real PostGIS tests passed. Recovery, corruption and preservation checks are covered. |
+| TEST: integration and edge cases | `tests/infra/dr-restore/test_dr_restore.py`; PR #2 checks | Six real PostGIS tests passed. Recovery, corruption and preservation checks are covered. |
 | DOC: tutorial | [Recovery exercise](../guides/backup-dr-tutorial.md) | Includes requirements, complete commands, sample data, expected results, failure checks and cleanup. The IMP-owned documentation workflow runs the actual Bash blocks. |
 | DOC: operating procedure | [Runbook](../runbooks/backup-dr.md) | Includes backup, offsite transfer, restore, validation, reconciliation, cutover, targets, retention and troubleshooting. |
 | DOC: architecture decision | [ADR-0008](../architecture/adr/0008-backup-dr.md) | Explains the choice, alternatives, trade-offs and acceptance conditions. |

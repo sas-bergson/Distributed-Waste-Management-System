@@ -154,7 +154,7 @@ new writes after cutover must not be silently discarded.
 
 ```bash
 python -m unittest discover -s infrastructure/backup -p 'test_*.py' -v
-DWMS_RUN_DR_INTEGRATION=1 python -m unittest discover -s tests/backup -p 'test_*.py' -v
+DWMS_RUN_DR_INTEGRATION=1 python -m unittest discover -s tests/infra/dr-restore -p 'test_*.py' -v
 ```
 
 In PowerShell, set `$env:DWMS_RUN_DR_INTEGRATION = '1'` before the second Python
