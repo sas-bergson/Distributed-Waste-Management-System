@@ -6,7 +6,7 @@ mounted host data. Cleanup removes only that test container. No AWS account or
 credentials are used.
 
 ```bash
-DWMS_RUN_DR_INTEGRATION=1 python -m unittest discover -s tests/backup -p 'test_*.py' -v
+DWMS_RUN_DR_INTEGRATION=1 python -m unittest discover -s tests/infra/dr-restore -p 'test_*.py' -v
 ```
 
 In PowerShell, first set `$env:DWMS_RUN_DR_INTEGRATION = '1'`, then run the Python

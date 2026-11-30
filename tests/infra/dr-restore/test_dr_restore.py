@@ -13,7 +13,7 @@ import unittest
 import uuid
 
 
-ROOT = Path(__file__).resolve().parents[2]
+ROOT = Path(__file__).resolve().parents[3]
 TOOL = Path(
     os.environ.get("DWMS_BACKUP_TOOL", ROOT / "infrastructure/backup/backup.py")
 )
