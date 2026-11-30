@@ -3,7 +3,7 @@
 | Field | Value |
 |---|---|
 | Feature | 8 — Backup & DR |
-| Owner | Platform; submission by `lekeanyiKerring` |
+| Owner | Platform; LEKEANYI KERRING ATABONG — ICTU20241839 (`lekeanyiKerring`) |
 | Role | DOC — `docs/chore/dr-runbook` |
 | Status | Proposed operating procedure; production rollout pending |
 | Dependency | Feature 1 Compose orchestration and Feature 8 IMP |

@@ -30,6 +30,8 @@ are defaults. Filenames containing spaces must be quoted in the shell.
   by a suffix. The database must not already exist.
 - S3 URI: one object, such as `s3://bucket/dwms/unique.dump`; no trailing slash,
   query string or fragment.
+- Malformed S3 addresses produce a `FAIL:` validation error and exit status `1`.
+  Download validates the address before contacting AWS or creating output directories.
 - KMS key: a nonempty key identifier accepted by the AWS CLI and authorized for
   the deployment.
 
