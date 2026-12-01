@@ -1,0 +1,245 @@
+name: dwms
+
+services:
+  # Application images are built by their service features. Keep them behind a
+  # profile until those Dockerfiles and /healthz endpoints exist in this clone.
+  gateway:
+    image: ${GATEWAY_IMAGE:-dwms/gateway:local}
+    profiles: [application]
+    environment:
+      NODE_ENV: ${ENVIRONMENT:-development}
+      LOG_LEVEL: ${LOG_LEVEL:-debug}
+      PORT: "8080"
+      JWT_SECRET: ${JWT_SECRET:-change-me-generate-with-openssl-rand-hex-32}
+      JWT_ALGORITHM: ${JWT_ALGORITHM:-HS256}
+      JWT_ACCESS_TOKEN_TTL_MINUTES: ${JWT_ACCESS_TOKEN_TTL_MINUTES:-60}
+      JWT_REFRESH_TOKEN_TTL_DAYS: ${JWT_REFRESH_TOKEN_TTL_DAYS:-7}
+      CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:-http://localhost:3000,http://localhost:3001}
+      RATE_LIMIT_PER_MINUTE: ${RATE_LIMIT_PER_MINUTE:-120}
+      LOCATIONS_SERVICE_URL: http://locations:8001
+      MAP_SERVICE_URL: http://map:8002
+      REQUESTS_SERVICE_URL: http://requests:8003
+      REALTIME_SERVICE_URL: http://realtime:8004
+    ports:
+      - "${GATEWAY_PORT:-8080}:8080"
+    depends_on:
+      locations:
+        condition: service_healthy
+      map:
+        condition: service_healthy
+      requests:
+        condition: service_healthy
+      realtime:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8080/healthz').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+      start_period: 15s
+    networks: [dwms]
+    restart: unless-stopped
+
+  locations:
+    image: ${LOCATIONS_IMAGE:-dwms/locations:local}
+    profiles: [application]
+    environment:
+      ENVIRONMENT: ${ENVIRONMENT:-development}
+      LOG_LEVEL: ${LOG_LEVEL:-debug}
+      PORT: "8001"
+      DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-dwms}:${POSTGRES_PASSWORD:-change-me-local-dev-only}@${LOCATIONS_POSTGRES_HOST:-locations-db}:5432/${POSTGRES_DB:-dwms}
+      LOCATIONS_DB_SCHEMA: ${LOCATIONS_DB_SCHEMA:-locations}
+      MQTT_HOST: ${MQTT_HOST:-mosquitto}
+      MQTT_PORT: "${MQTT_PORT:-1883}"
+      MQTT_USERNAME: ${MQTT_USERNAME:-}
+      MQTT_PASSWORD: ${MQTT_PASSWORD:-}
+      MQTT_TOPIC_BINS: ${MQTT_TOPIC_BINS:-dwms/bins/+/telemetry}
+      MQTT_CLIENT_ID: ${MQTT_CLIENT_ID:-locations-ingest}
+    depends_on:
+      locations-db:
+        condition: service_healthy
+      mosquitto:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8001/healthz')"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+      start_period: 15s
+    networks: [dwms]
+    restart: unless-stopped
+
+  map:
+    image: ${MAP_IMAGE:-dwms/map:local}
+    profiles: [application]
+    environment:
+      ENVIRONMENT: ${ENVIRONMENT:-development}
+      LOG_LEVEL: ${LOG_LEVEL:-debug}
+      PORT: "8002"
+      REDIS_HOST: ${REDIS_HOST:-redis}
+      REDIS_PORT: "${REDIS_PORT:-6379}"
+      REDIS_DB: ${REDIS_DB:-0}
+      REDIS_URL: redis://${REDIS_HOST:-redis}:${REDIS_PORT:-6379}/${REDIS_DB:-0}
+      MAP_CACHE_TTL_SECONDS: ${MAP_CACHE_TTL_SECONDS:-15}
+      PALETTE_CONFIG_PATH: ${PALETTE_CONFIG_PATH:-/app/style/palette.json}
+      MAP_TILE_SOURCE_URL: ${MAP_TILE_SOURCE_URL:-http://localhost:8085/tiles/{z}/{x}/{y}.pbf}
+      MAP_DEFAULT_CENTER_LAT: ${MAP_DEFAULT_CENTER_LAT:-0.0}
+      MAP_DEFAULT_CENTER_LON: ${MAP_DEFAULT_CENTER_LON:-0.0}
+      MAP_DEFAULT_ZOOM: ${MAP_DEFAULT_ZOOM:-12}
+      REPORT_STALENESS_TTL_DAYS: ${REPORT_STALENESS_TTL_DAYS:-7}
+      MAP_MAX_FEATURES_PER_QUERY: ${MAP_MAX_FEATURES_PER_QUERY:-2000}
+    depends_on:
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8002/healthz')"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+      start_period: 15s
+    networks: [dwms]
+    restart: unless-stopped
+
+  requests:
+    image: ${REQUESTS_IMAGE:-dwms/requests:local}
+    profiles: [application]
+    environment:
+      ENVIRONMENT: ${ENVIRONMENT:-development}
+      LOG_LEVEL: ${LOG_LEVEL:-debug}
+      PORT: "8003"
+      DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-dwms}:${POSTGRES_PASSWORD:-change-me-local-dev-only}@${REQUESTS_POSTGRES_HOST:-requests-db}:5432/${POSTGRES_DB:-dwms}
+      REQUESTS_DB_SCHEMA: ${REQUESTS_DB_SCHEMA:-requests}
+      SPF_CONTACT_EMAIL: ${SPF_CONTACT_EMAIL:-spf@example.org}
+      SPF_WEBHOOK_URL: ${SPF_WEBHOOK_URL:-}
+      SPF_DEFAULT_SLA_HOURS: ${SPF_DEFAULT_SLA_HOURS:-48}
+    depends_on:
+      requests-db:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8003/healthz')"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+      start_period: 15s
+    networks: [dwms]
+    restart: unless-stopped
+
+  realtime:
+    image: ${REALTIME_IMAGE:-dwms/realtime:local}
+    profiles: [application]
+    environment:
+      NODE_ENV: ${ENVIRONMENT:-development}
+      LOG_LEVEL: ${LOG_LEVEL:-debug}
+      PORT: "8004"
+      REDIS_HOST: ${REDIS_HOST:-redis}
+      REDIS_PORT: "${REDIS_PORT:-6379}"
+      REDIS_DB: ${REDIS_DB:-0}
+      REDIS_URL: redis://${REDIS_HOST:-redis}:${REDIS_PORT:-6379}/${REDIS_DB:-0}
+    ports:
+      - "${REALTIME_PORT:-8081}:8004"
+    depends_on:
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8004/healthz').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+      start_period: 15s
+    networks: [dwms]
+    restart: unless-stopped
+
+  notifications:
+    image: ${NOTIFICATIONS_IMAGE:-dwms/notifications:local}
+    profiles: [application]
+    environment:
+      ENVIRONMENT: ${ENVIRONMENT:-development}
+      LOG_LEVEL: ${LOG_LEVEL:-debug}
+      EMAIL_PROVIDER: ${EMAIL_PROVIDER:-console}
+      SMTP_HOST: ${SMTP_HOST:-}
+      SMTP_PORT: "${SMTP_PORT:-587}"
+      SMTP_USERNAME: ${SMTP_USERNAME:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      SMTP_FROM: ${SMTP_FROM:-dwms@example.org}
+      SMS_PROVIDER: ${SMS_PROVIDER:-console}
+      SMS_API_KEY: ${SMS_API_KEY:-}
+      REDIS_URL: redis://${REDIS_HOST:-redis}:${REDIS_PORT:-6379}/${REDIS_DB:-0}
+    depends_on:
+      redis:
+        condition: service_healthy
+    networks: [dwms]
+    restart: unless-stopped
+
+  locations-db:
+    image: postgis/postgis:16-3.4
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-dwms}
+      POSTGRES_USER: ${POSTGRES_USER:-dwms}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-change-me-local-dev-only}
+    volumes:
+      - locations-db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U '$$POSTGRES_USER' -d '$$POSTGRES_DB'"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+      start_period: 10s
+    networks: [dwms]
+    restart: unless-stopped
+
+  requests-db:
+    image: postgis/postgis:16-3.4
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-dwms}
+      POSTGRES_USER: ${POSTGRES_USER:-dwms}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-change-me-local-dev-only}
+    volumes:
+      - requests-db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U '$$POSTGRES_USER' -d '$$POSTGRES_DB'"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+      start_period: 10s
+    networks: [dwms]
+    restart: unless-stopped
+
+  redis:
+    image: redis:7.4-alpine
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes:
+      - redis-data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+      start_period: 5s
+    networks: [dwms]
+    restart: unless-stopped
+
+  mosquitto:
+    image: eclipse-mosquitto:2.0.20
+    volumes:
+      - mosquitto-data:/mosquitto/data
+      - mosquitto-log:/mosquitto/log
+    healthcheck:
+      test: ["CMD-SHELL", "mosquitto_sub -h 127.0.0.1 -p 1883 -t '$$SYS/broker/uptime' -C 1 -W 2 >/dev/null 2>&1"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+    networks: [dwms]
+    restart: unless-stopped
+
+volumes:
+  locations-db-data:
+  requests-db-data:
+  redis-data:
+  mosquitto-data:
+  mosquitto-log:
+
+networks:
+  dwms:
+    name: dwms
+    driver: bridge
