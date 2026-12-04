@@ -1,0 +1,25 @@
+{
+  "meta": { "lang": "fr", "version": 1 },
+  "form": {
+    "title": "Signaler des déchets",
+    "amount_bucket": "Quantité estimée",
+    "waste_type": "Type de déchets",
+    "description": "Description",
+    "use_my_location": "Utiliser ma position",
+    "drop_pin": "Placer un repère sur la carte",
+    "submit": "Envoyer"
+  },
+  "amount_bucket": {
+    "empty": "Vide", "low": "Faible", "moderate": "Modéré", "high": "Élevé", "overflow": "Débordement"
+  },
+  "waste_type": {
+    "household": "Ménagers", "plastic": "Plastique", "organic": "Organique", "construction": "Construction", "electronic": "Électronique", "hazardous": "Dangereux", "mixed": "Mixte", "other": "Autre"
+  },
+  "location_source": { "gps": "GPS", "manual_pin": "Repère manuel" },
+  "errors": {
+    "VALIDATION_ERROR": "Certains champs sont invalides.", "UNAUTHORIZED": "Veuillez vous reconnecter.", "RATE_LIMITED": "Trop de requêtes, réessayez dans un instant.", "UPSTREAM_UNAVAILABLE": "Service indisponible, le signalement est gardé sur l'appareil.", "INTERNAL_ERROR": "Erreur inattendue.", "required": "Ce champ est obligatoire.", "invalid_enum": "Valeur non reconnue.", "out_of_range": "Valeur hors limites.", "too_long": "Texte trop long.", "in_future": "La date ne peut pas être dans le futur.", "invalid_format": "Format invalide."
+  },
+  "sync": {
+    "offline": "Vous êtes hors ligne.", "queued": "Signalement enregistré, il sera envoyé au retour de la connexion.", "syncing": "Envoi en cours...", "synced": "Signalement envoyé.", "failed": "Échec de l'envoi, nouvelle tentative plus tard."
+  }
+}
