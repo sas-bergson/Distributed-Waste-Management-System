@@ -1,0 +1,147 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://dwms.local/schemas/palette.schema.json",
+  "title": "DWMS map palette",
+  "description": "Versioned specification of the Objective 2 encodings: waste amount (marker fill, size, glyph) and road condition (line colour, width, dash pattern). Any change to this file requires an ADR.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "version",
+    "defaults",
+    "staleness",
+    "amount_buckets",
+    "road_conditions"
+  ],
+  "properties": {
+    "$schema": { "type": "string" },
+    "version": {
+      "type": "string",
+      "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$",
+      "description": "Semver. MAJOR/MINOR changes require an ADR; PATCH may only correct labels or metadata."
+    },
+    "objective": { "type": "integer", "const": 2 },
+    "feature": { "type": "integer" },
+    "specification": { "type": "string" },
+    "adr": { "type": "string" },
+    "defaults": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "basemap_reference",
+        "legend_text",
+        "legend_background",
+        "marker_outline_width",
+        "min_graphic_contrast",
+        "min_text_contrast"
+      ],
+      "properties": {
+        "basemap_reference": { "$ref": "#/$defs/hex" },
+        "legend_text": { "$ref": "#/$defs/hex" },
+        "legend_background": { "$ref": "#/$defs/hex" },
+        "marker_outline_width": { "type": "number", "exclusiveMinimum": 0 },
+        "min_graphic_contrast": { "type": "number", "minimum": 3 },
+        "min_text_contrast": { "type": "number", "minimum": 4.5 }
+      }
+    },
+    "staleness": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["ttl_hours", "fallback_bucket"],
+      "properties": {
+        "ttl_hours": { "type": "number", "exclusiveMinimum": 0 },
+        "rule": { "type": "string" },
+        "fallback_bucket": { "type": "string" }
+      }
+    },
+    "amount_buckets": {
+      "type": "array",
+      "minItems": 2,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "label",
+          "range_label",
+          "min_exclusive",
+          "max_inclusive",
+          "fill",
+          "opacity",
+          "outline",
+          "size",
+          "glyph",
+          "order"
+        ],
+        "properties": {
+          "id": { "type": "string", "pattern": "^[a-z][a-z0-9-]*$" },
+          "label": { "type": "string", "minLength": 1 },
+          "range_label": { "type": "string", "minLength": 1 },
+          "min_exclusive": { "type": ["number", "null"] },
+          "max_inclusive": { "type": ["number", "null"] },
+          "fill": { "$ref": "#/$defs/hex" },
+          "opacity": { "type": "number", "exclusiveMinimum": 0, "maximum": 1 },
+          "outline": { "$ref": "#/$defs/hex" },
+          "size_rank": { "type": ["integer", "null"], "minimum": 1 },
+          "size": { "type": "number", "exclusiveMinimum": 0 },
+          "glyph": { "type": "string", "minLength": 1 },
+          "order": { "type": "integer", "minimum": 1 }
+        }
+      }
+    },
+    "road_conditions": {
+      "type": "array",
+      "minItems": 2,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "label",
+          "range_label",
+          "stroke",
+          "width",
+          "pattern",
+          "dash",
+          "order"
+        ],
+        "properties": {
+          "id": { "type": "string", "pattern": "^[a-z][a-z0-9-]*$" },
+          "label": { "type": "string", "minLength": 1 },
+          "range_label": { "type": "string", "minLength": 1 },
+          "stroke": { "$ref": "#/$defs/hex" },
+          "width": { "type": "number", "exclusiveMinimum": 0 },
+          "pattern": {
+            "type": "string",
+            "enum": ["solid", "dashed", "dotted", "cross-hatch"]
+          },
+          "dash": {
+            "type": ["array", "null"],
+            "items": { "type": "number", "exclusiveMinimum": 0 },
+            "minItems": 2,
+            "maxItems": 2
+          },
+          "hatch_width": { "type": "number", "exclusiveMinimum": 0 },
+          "hatch_gap": { "type": "number", "exclusiveMinimum": 0 },
+          "order": { "type": "integer", "minimum": 1 }
+        }
+      }
+    },
+    "road_casing": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["stroke", "opacity", "extra_width"],
+      "properties": {
+        "stroke": { "$ref": "#/$defs/hex" },
+        "opacity": { "type": "number", "exclusiveMinimum": 0, "maximum": 1 },
+        "extra_width": { "type": "number", "minimum": 0 }
+      }
+    }
+  },
+  "$defs": {
+    "hex": {
+      "type": "string",
+      "pattern": "^#[0-9A-F]{6}$",
+      "description": "Uppercase six-digit hex. Lowercase is rejected so palette diffs stay reviewable."
+    }
+  }
+}

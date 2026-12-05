@@ -1,0 +1,156 @@
+{
+  "$schema": "./palette.schema.json",
+  "version": "1.0.1",
+  "objective": 2,
+  "feature": 25,
+  "specification": "README.md#-map--color-palette-specification",
+  "adr": "docs/architecture/adr/0001-palette-v1.md",
+  "defaults": {
+    "basemap_reference": "#F2F0EB",
+    "marker_outline_width": 1.5,
+    "legend_text": "#1A1A1A",
+    "legend_background": "#FFFFFF",
+    "min_graphic_contrast": 3.0,
+    "min_text_contrast": 4.5
+  },
+  "staleness": {
+    "ttl_hours": 168,
+    "rule": "a report is stale when now - reported_at > ttl_hours",
+    "fallback_bucket": "unknown"
+  },
+  "amount_buckets": [
+    {
+      "id": "clear",
+      "label": "Clear",
+      "range_label": "0-10 %",
+      "min_exclusive": null,
+      "max_inclusive": 10,
+      "fill": "#2E7D32",
+      "opacity": 1.0,
+      "outline": "#FFFFFF",
+      "size_rank": 1,
+      "size": 10,
+      "glyph": "circle",
+      "order": 1
+    },
+    {
+      "id": "low",
+      "label": "Low",
+      "range_label": "11-40 %",
+      "min_exclusive": 10,
+      "max_inclusive": 40,
+      "fill": "#F9A825",
+      "opacity": 1.0,
+      "outline": "#1A1A1A",
+      "size_rank": 2,
+      "size": 12,
+      "glyph": "triangle",
+      "order": 2
+    },
+    {
+      "id": "moderate",
+      "label": "Moderate",
+      "range_label": "41-70 %",
+      "min_exclusive": 40,
+      "max_inclusive": 70,
+      "fill": "#EF6C00",
+      "opacity": 1.0,
+      "outline": "#1A1A1A",
+      "size_rank": 3,
+      "size": 14,
+      "glyph": "square",
+      "order": 3
+    },
+    {
+      "id": "high",
+      "label": "High",
+      "range_label": "71-90 %",
+      "min_exclusive": 70,
+      "max_inclusive": 90,
+      "fill": "#C62828",
+      "opacity": 1.0,
+      "outline": "#FFFFFF",
+      "size_rank": 4,
+      "size": 16,
+      "glyph": "diamond",
+      "order": 4
+    },
+    {
+      "id": "overflow",
+      "label": "Overflow",
+      "range_label": "> 90 % or flagged",
+      "min_exclusive": 90,
+      "max_inclusive": 100,
+      "fill": "#6A1B9A",
+      "opacity": 1.0,
+      "outline": "#FFFFFF",
+      "size_rank": 5,
+      "size": 18,
+      "glyph": "hexagon",
+      "order": 5
+    },
+    {
+      "id": "unknown",
+      "label": "Unknown / stale",
+      "range_label": "no report within TTL",
+      "min_exclusive": null,
+      "max_inclusive": null,
+      "fill": "#9E9E9E",
+      "opacity": 0.5,
+      "outline": "#1A1A1A",
+      "size_rank": null,
+      "size": 10,
+      "glyph": "circle-hollow",
+      "order": 6
+    }
+  ],
+  "road_conditions": [
+    {
+      "id": "good",
+      "label": "Good / paved",
+      "range_label": "solid",
+      "stroke": "#1B5E20",
+      "width": 3,
+      "pattern": "solid",
+      "dash": null,
+      "order": 1
+    },
+    {
+      "id": "degraded",
+      "label": "Degraded",
+      "range_label": "dashed",
+      "stroke": "#C86A00",
+      "width": 3,
+      "pattern": "dashed",
+      "dash": [6, 4],
+      "order": 2
+    },
+    {
+      "id": "unpaved",
+      "label": "Unpaved / dirt track",
+      "range_label": "dotted",
+      "stroke": "#6D4C41",
+      "width": 3,
+      "pattern": "dotted",
+      "dash": [1, 3],
+      "order": 3
+    },
+    {
+      "id": "impassable",
+      "label": "Impassable / blocked",
+      "range_label": "cross-hatch overlay",
+      "stroke": "#B71C1C",
+      "width": 4,
+      "pattern": "cross-hatch",
+      "dash": null,
+      "hatch_width": 1,
+      "hatch_gap": 3,
+      "order": 4
+    }
+  ],
+  "road_casing": {
+    "stroke": "#FFFFFF",
+    "opacity": 0.9,
+    "extra_width": 3
+  }
+}

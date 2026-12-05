@@ -1,0 +1,4 @@
+openapi: 3.0.0
+info:
+  title: Road Style & Legend API
+  version: 1.0.0
