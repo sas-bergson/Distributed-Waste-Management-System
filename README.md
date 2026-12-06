@@ -128,7 +128,7 @@ Objective 2 requires a specific, documented palette. It encodes two independent 
 | Condition | Line style | Colour | Hex |
 |---------|---------|---------|---------|
 | Good / paved| Solid, 3 px | Dark green | #1B5E20 |
-| Degraded | Dashed, 3 px | Dark amber | #F57F17 |
+| Degraded | Dashed, 3 px | Dark amber | #C86A00 |
 | Unpaved / dirt track | Dotted, 3 px | Brown | #6D4C41 |
 | Impassable / blocked | Cross‑hatch overlay | Dark red | #B71C1C |
 
