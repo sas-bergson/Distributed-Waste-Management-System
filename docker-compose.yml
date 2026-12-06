@@ -1,0 +1,54 @@
+# Local stack for the map viewport (Feature 24).
+# PostGIS holds the locations read model, Redis holds the viewport cache,
+# and the map service is the stateless API behind the gateway (port 8002).
+
+name: dwms
+
+services:
+  postgres:
+    image: postgis/postgis:16-3.4
+    environment:
+      POSTGRES_DB: dwms
+      POSTGRES_USER: dwms
+      POSTGRES_PASSWORD: change-me-local-dev-only
+    ports:
+      - "5432:5432"
+    volumes:
+      - dwms-pg:/var/lib/postgresql/data
+      - ./services/map/db/read_model.sql:/docker-entrypoint-initdb.d/01-viewport-read-model.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U dwms -d dwms"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  redis:
+    image: redis:7-alpine
+    ports:
+      - "6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  map:
+    build:
+      context: ./services/map
+    ports:
+      - "8002:8002"
+    environment:
+      REDIS_URL: redis://redis:6379/0
+      LOCATIONS_DATABASE_URL: postgresql+asyncpg://dwms:change-me-local-dev-only@postgres:5432/dwms
+      LOCATIONS_DB_SCHEMA: locations
+      WASTE_LOCATIONS_TABLE: waste_locations
+      MAP_CACHE_TTL_SECONDS: "15"
+      MAP_MAX_FEATURES_PER_QUERY: "2000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+volumes:
+  dwms-pg:
