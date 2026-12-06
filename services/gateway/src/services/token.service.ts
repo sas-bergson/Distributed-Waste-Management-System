@@ -7,13 +7,14 @@ export interface AccessTokenClaims extends JWTPayload {
   sub: string;
   role: string;
   tenant_id: string;
+  jti: string;
 }
 
 export class TokenService {
   /**
    * Signs an RS256 Access Token containing mandatory DWMS claims (ADR-0001):
    * sub, role, tenant_id, iss ("dwms-auth-service"), aud ("dwms-microservices"),
-   * iat, exp, and header kid.
+   * jti, iat, exp, and header kid.
    */
   async signAccessToken(params: {
     userId: string;
@@ -31,6 +32,7 @@ export class TokenService {
       .setSubject(params.userId)
       .setIssuer(env.JWT_ISSUER)
       .setAudience(env.JWT_AUDIENCE)
+      .setJti(crypto.randomUUID())
       .setIssuedAt()
       .setExpirationTime(`${expiresInSeconds}s`)
       .sign(privateKey);
@@ -40,7 +42,7 @@ export class TokenService {
 
   /**
    * Verifies an RS256 Access Token using the public key and validates
-   * issuer, audience, and presence of mandatory claims (sub, role, tenant_id, exp).
+   * issuer, audience, and presence of mandatory claims (sub, role, tenant_id, jti, exp).
    */
   async verifyAccessToken(token: string): Promise<AccessTokenClaims> {
     const { publicKey } = await getKeyMaterial();
@@ -54,18 +56,15 @@ export class TokenService {
       typeof payload.sub !== 'string' ||
       typeof payload.role !== 'string' ||
       typeof payload.tenant_id !== 'string' ||
+      typeof payload.jti !== 'string' ||
       typeof payload.exp !== 'number'
     ) {
-      throw new Error('Malformed JWT: missing mandatory claims (sub, role, tenant_id, exp)');
+      throw new Error('Malformed JWT: missing mandatory claims (sub, role, tenant_id, jti, exp)');
     }
 
     return payload as AccessTokenClaims;
   }
 
-  /**
-   * Generates a cryptographically strong opaque refresh token (256 bits)
-   * and returns both the raw token (sent to client) and its SHA-256 hex digest (stored in DB).
-   */
   generateRefreshToken(): { rawToken: string; tokenHash: string } {
     const rawToken = crypto.randomBytes(32).toString('base64url');
     const tokenHash = this.hashRefreshToken(rawToken);

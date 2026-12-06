@@ -11,7 +11,8 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "db:migrate": "DOTENV_CONFIG_PATH=../../.env NODE_OPTIONS='-r dotenv/config' node-pg-migrate -d AUTH_DATABASE_URL -m migrations up",
-    "db:rollback": "DOTENV_CONFIG_PATH=../../.env NODE_OPTIONS='-r dotenv/config' node-pg-migrate -d AUTH_DATABASE_URL -m migrations down"
+    "db:rollback": "DOTENV_CONFIG_PATH=../../.env NODE_OPTIONS='-r dotenv/config' node-pg-migrate -d AUTH_DATABASE_URL -m migrations down",
+    "keys:generate": "node scripts/generate-keys.mjs"
   },
   "dependencies": {
     "@fastify/cors": "^11.4.3",

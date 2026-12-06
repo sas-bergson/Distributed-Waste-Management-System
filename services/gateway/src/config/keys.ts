@@ -1,3 +1,4 @@
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -16,8 +17,10 @@ let cachedMaterial: KeyMaterial | null = null;
 const GATEWAY_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const REPO_ROOT = path.resolve(GATEWAY_ROOT, '../..');
 
-function resolveKeyPath(filePath: string): string {
-  if (path.isAbsolute(filePath)) return filePath;
+function tryResolveKeyPath(filePath: string): string | null {
+  if (path.isAbsolute(filePath)) {
+    return fs.existsSync(filePath) ? filePath : null;
+  }
 
   const candidates = [
     path.resolve(process.cwd(), filePath),
@@ -26,18 +29,34 @@ function resolveKeyPath(filePath: string): string {
     path.resolve(GATEWAY_ROOT, 'keys', path.basename(filePath)),
   ];
 
-  const match = candidates.find((candidate) => fs.existsSync(candidate));
-  if (!match) {
-    throw new Error(`RSA key file not found (${filePath}). Searched: ${candidates.join(', ')}`);
-  }
-  return match;
+  return candidates.find((candidate) => fs.existsSync(candidate)) ?? null;
 }
 
 export async function getKeyMaterial(): Promise<KeyMaterial> {
   if (cachedMaterial) return cachedMaterial;
 
-  const privatePem = fs.readFileSync(resolveKeyPath(env.JWT_PRIVATE_KEY_PATH), 'utf8');
-  const publicPem = fs.readFileSync(resolveKeyPath(env.JWT_PUBLIC_KEY_PATH), 'utf8');
+  const resolvedPrivate = tryResolveKeyPath(env.JWT_PRIVATE_KEY_PATH);
+  const resolvedPublic = tryResolveKeyPath(env.JWT_PUBLIC_KEY_PATH);
+
+  let privatePem: string;
+  let publicPem: string;
+
+  if (resolvedPrivate && resolvedPublic) {
+    privatePem = fs.readFileSync(resolvedPrivate, 'utf8');
+    publicPem = fs.readFileSync(resolvedPublic, 'utf8');
+  } else if (env.NODE_ENV === 'test') {
+    const generated = crypto.generateKeyPairSync('rsa', {
+      modulusLength: 2048,
+      publicKeyEncoding: { type: 'spki', format: 'pem' },
+      privateKeyEncoding: { type: 'pkcs8', format: 'pem' },
+    });
+    privatePem = generated.privateKey;
+    publicPem = generated.publicKey;
+  } else {
+    throw new Error(
+      `RSA key files not found (${env.JWT_PRIVATE_KEY_PATH}, ${env.JWT_PUBLIC_KEY_PATH}). Run "pnpm --dir services/gateway keys:generate" first.`,
+    );
+  }
 
   const privateKey = await importPKCS8(privatePem, env.JWT_ALGORITHM);
   const publicKey = await importSPKI(publicPem, env.JWT_ALGORITHM);

@@ -85,6 +85,7 @@ describe('Feature 12 — JWT RS256, JWKS & Refresh Token Rotation (ADR-0001)', (
     expect(payload.tenant_id).toBe('tenant-douala-01');
     expect(typeof payload.exp).toBe('number');
     expect(typeof payload.iat).toBe('number');
+    expect(typeof payload.jti).toBe('string');
 
     // Downstream microservice with wrong expected audience must reject the token
     await expect(

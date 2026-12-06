@@ -62,16 +62,14 @@ export class AuthService {
 
   async refresh(rawRefreshToken: string): Promise<TokenPair> {
     const tokenHash = this.tokenService.hashRefreshToken(rawRefreshToken);
-    const existing = await this.tokens.findByHash(tokenHash);
+    const outcome = await this.tokens.consumeByHash(tokenHash);
 
-    if (!existing) {
+    if (outcome.status === 'NOT_FOUND') {
       throw new AuthError('INVALID_REFRESH_TOKEN', 'Refresh token not recognized', 401);
     }
 
-    // Reuse detection: if an already-rotated token is presented again,
-    // revoke the entire token family immediately to neutralize token theft.
-    if (existing.isUsed || existing.isRevoked) {
-      await this.tokens.revokeFamily(existing.familyId);
+    if (outcome.status === 'REUSED_OR_REVOKED') {
+      await this.tokens.revokeFamily(outcome.token.familyId);
       throw new AuthError(
         'TOKEN_REUSE_DETECTED',
         'Refresh token reuse detected; session family revoked',
@@ -79,18 +77,16 @@ export class AuthService {
       );
     }
 
-    if (existing.expiresAt.getTime() <= Date.now()) {
-      await this.tokens.revokeFamily(existing.familyId);
+    if (outcome.status === 'EXPIRED') {
+      await this.tokens.revokeFamily(outcome.token.familyId);
       throw new AuthError('REFRESH_TOKEN_EXPIRED', 'Refresh token has expired', 401);
     }
 
-    await this.tokens.markAsUsed(existing.id);
-
     return this.issueTokenPair({
-      userId: existing.userId,
-      role: existing.role,
-      tenantId: existing.tenantId,
-      familyId: existing.familyId,
+      userId: outcome.token.userId,
+      role: outcome.token.role,
+      tenantId: outcome.token.tenantId,
+      familyId: outcome.token.familyId,
     });
   }
 

@@ -17,5 +17,5 @@ RUN pnpm install --prod --frozen-lockfile
 COPY --from=builder /app/dist ./dist
 COPY migrations ./migrations
 
-EXPOSE 8000
+EXPOSE 8080
 CMD ["node", "dist/server.js"]
