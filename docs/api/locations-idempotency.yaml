@@ -1,0 +1,251 @@
+openapi: 3.1.0
+info:
+  title: DWMS Location Reporting Service — Idempotency Contract (Feature 20)
+  version: 0.1.0
+  summary: Safe retry contract for waste-report creation via Idempotency-Key (Objective 1)
+  description: |
+    Contract extension for **Feature 20 (`20/IMP` — Idempotency)** on `services/locations`
+    (Pooled Service, multi-replica `Deploy = M`).
+
+    ### Problem Solved
+    `POST /reports` is non-idempotent by default: when a field agent on an unstable 3G/4G link
+    submits a waste report and the response drops in transit, a naive retry creates a duplicate
+    waste deposit in PostGIS. Accepting `Idempotency-Key` makes `POST /reports` safely retryable.
+
+    ### Guarantees & Rules
+    1. **Multi-tenant & actor isolation:** Keys are scoped to `(tenant_id, sub, method, path, key)`
+       derived from the verified JWT — never from client-supplied tenant headers.
+    2. **Canonical payload fingerprint:** Request bodies are canonicalized (sorted JSON keys) and
+       hashed with SHA-256. Reusing the same `Idempotency-Key` with a different body answers
+       `422 Unprocessable Entity` (`idempotency-payload-mismatch`).
+    3. **Atomic in-flight locking:** Across stateless `locations` replicas, Redis `SET ... NX EX`
+       acquires an in-flight lock. A concurrent duplicate arriving before completion receives
+       `409 Conflict` (`idempotency-in-progress`) with `Retry-After: 1`.
+    4. **Exact 2xx replay:** Completed `2xx` responses (`201 Created`, `Location`, `ETag`, JSON
+       payload) are stored for `IDEMPOTENCY_TTL_SECONDS` (default `86400` s / 24 h) and replayed
+       verbatim with `Idempotency-Replayed: true`.
+    5. **No error poisoning:** `4xx` and `5xx` responses are never cached; failed executions
+       release the lock immediately so retries after backoff succeed.
+  license:
+    name: MIT
+    identifier: MIT
+
+servers:
+  - url: http://localhost:8001
+    description: Location Reporting Service (LOCATIONS_SERVICE_URL)
+
+tags:
+  - name: reports
+    description: Idempotent waste-location report submission
+
+security:
+  - bearerAuth: []
+
+paths:
+  /reports:
+    post:
+      tags: [reports]
+      summary: Submit a waste report (idempotent with Idempotency-Key)
+      operationId: createReportIdempotent
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ReportCreate"
+            examples:
+              fieldAgentRetry:
+                summary: Field agent on 3G retrying with same Idempotency-Key
+                value:
+                  latitude: 3.8480
+                  longitude: 11.5021
+                  accuracy_m: 6.5
+                  location_source: gps
+                  amount_bucket: high
+                  waste_type: household
+                  description: Uncollected heap near Messassi junction
+                  observed_at: "2026-12-06T08:00:00Z"
+      responses:
+        "201":
+          description: |
+            Report created on first submission (`Idempotency-Replayed: false`), or original report
+            replayed verbatim on duplicate retry (`Idempotency-Replayed: true`).
+          headers:
+            Location:
+              description: Canonical URI of the created waste report.
+              schema:
+                type: string
+                example: /reports/7f3c2a6e-1b4d-4f7a-9e2a-5c8d1e0b9a11
+            ETag:
+              description: Entity tag representing current resource version.
+              schema:
+                type: string
+                example: '"1"'
+            Idempotency-Replayed:
+              description: "`true` when replayed from the idempotency store; `false` on first creation."
+              schema:
+                type: string
+                enum: ["true", "false"]
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ReportSummary"
+        "401":
+          description: Missing or invalid JWT bearer token.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+        "409":
+          description: Another request with the same Idempotency-Key is still in flight.
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying the request.
+              schema:
+                type: integer
+                example: 1
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+              example:
+                type: https://dwms.example/problems/idempotency-in-progress
+                title: Request with this Idempotency-Key is currently in progress
+                status: 409
+                detail: Retry after the original request completes.
+                instance: /reports
+        "422":
+          description: Malformed Idempotency-Key header or payload mismatch on key reuse.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+              examples:
+                payloadMismatch:
+                  summary: Same Idempotency-Key sent with altered request body
+                  value:
+                    type: https://dwms.example/problems/idempotency-payload-mismatch
+                    title: Idempotency-Key already used with a different request payload
+                    status: 422
+                    detail: Generate a new Idempotency-Key when changing request parameters.
+                    instance: /reports
+                invalidHeader:
+                  summary: Empty or oversized Idempotency-Key header
+                  value:
+                    type: https://dwms.example/problems/validation-error
+                    title: Validation error
+                    status: 422
+                    detail: One or more fields are invalid.
+                    instance: /reports
+                    errors:
+                      - field: Idempotency-Key
+                        message: must be 1..255 printable ASCII characters
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+
+  parameters:
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: false
+      description: |
+        Client-generated unique token (UUIDv4 or ULID recommended) identifying a single logical
+        report submission. Must contain 1 to 255 printable ASCII characters (`0x21..0x7E` or spaces
+        trimmed, non-blank).
+      schema:
+        type: string
+        minLength: 1
+        maxLength: 255
+        pattern: '^[\x21-\x7E]{1,255}$'
+      examples:
+        ulid:
+          value: 01JEDWMS7G8X2Q4K9R5V6N3P1Z
+        uuid:
+          value: 550e8400-e29b-41d4-a716-446655440000
+
+  schemas:
+    ReportCreate:
+      type: object
+      required: [latitude, longitude, location_source, amount_bucket, waste_type]
+      properties:
+        latitude:
+          type: number
+          minimum: -90
+          maximum: 90
+        longitude:
+          type: number
+          minimum: -180
+          maximum: 180
+        accuracy_m:
+          type: number
+          exclusiveMinimum: 0
+        location_source:
+          type: string
+          enum: [gps, manual_pin]
+        amount_bucket:
+          type: string
+          enum: [empty, low, moderate, high, overflow]
+        waste_type:
+          type: string
+          enum: [household, plastic, organic, hazardous, construction, electronic, mixed]
+        description:
+          type: string
+          maxLength: 1000
+        observed_at:
+          type: string
+          format: date-time
+
+    ReportSummary:
+      type: object
+      required: [id, tenant_id, amount_bucket, waste_type, status, version, created_at]
+      properties:
+        id:
+          type: string
+          format: uuid
+        tenant_id:
+          type: string
+        amount_bucket:
+          type: string
+        waste_type:
+          type: string
+        status:
+          type: string
+        version:
+          type: integer
+          minimum: 1
+        created_at:
+          type: string
+          format: date-time
+
+    Problem:
+      type: object
+      required: [type, title, status, instance]
+      properties:
+        type:
+          type: string
+          format: uri
+        title:
+          type: string
+        status:
+          type: integer
+        detail:
+          type: string
+        instance:
+          type: string
+        errors:
+          type: array
+          items:
+            type: object
+            required: [field, message]
+            properties:
+              field:
+                type: string
+              message:
+                type: string
