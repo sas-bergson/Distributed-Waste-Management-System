@@ -1,0 +1,5 @@
+node_modules
+dist
+keys/*.pem
+.env
+tests
