@@ -1,0 +1,16 @@
+{
+  "name": "@dwms/e2e-auth-jwt",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Feature 12/TEST: black-box e2e and security tests for JWT login & refresh (ADR-0001)",
+  "scripts": {
+    "test": "vitest run",
+    "test:watch": "vitest"
+  },
+  "devDependencies": {
+    "@types/node": "^24.19.4",
+    "jose": "^5.9.6",
+    "vitest": "^5.1.2"
+  }
+}
