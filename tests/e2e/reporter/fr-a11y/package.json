@@ -1,0 +1,17 @@
+{
+  "name": "dwms-reporter-fr-a11y-tests",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Feature 44 TEST (Objective 1): PWA, i18n and accessibility tests for frontend/reporter",
+  "packageManager": "pnpm@9.15.9",
+  "scripts": {
+    "test": "playwright test",
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "@axe-core/playwright": "4.14.1",
+    "@playwright/test": "1.65.1",
+    "@types/node": "24.19.4",
+    "typescript": "5.9.3"
+  }
+}
