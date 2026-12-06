@@ -1,0 +1,7 @@
+# Development-only tooling for the map service (Objective 2, Feature 25).
+# Runtime code needs nothing but the standard library.
+#
+#   python -m pip install -r services/map/requirements-dev.txt
+#   python -m pytest services/map/tests -q
+pytest>=8,<10
+jsonschema>=4.18,<5
