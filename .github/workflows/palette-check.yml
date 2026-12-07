@@ -1,0 +1,52 @@
+name: Palette checks
+
+# Runs the Objective 2 / Feature 25 quality gates that the repository
+# otherwise has no CI for: the palette contrast audit, schema validation
+# (which lives inside the pytest suite) and the palette unit tests.
+#
+# The steps are guarded with hashFiles() so this workflow stays green on
+# `main` before services/map lands (e.g. while #243 is still open) and
+# becomes a real gate once the palette module is merged.
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'services/map/**'
+      - '.github/workflows/palette-check.yml'
+  pull_request:
+    paths:
+      - 'services/map/**'
+      - '.github/workflows/palette-check.yml'
+
+jobs:
+  palette:
+    name: Palette contrast, schema, and tests
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install development dependencies
+        if: hashFiles('services/map/requirements-dev.txt') != ''
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r services/map/requirements-dev.txt
+
+      - name: Palette contrast check
+        # services/map/style/palette_contrast.py exits non-zero on any
+        # failing WCAG / CVD pairing, so a green run is the evidence.
+        if: hashFiles('services/map/style/palette_contrast.py') != ''
+        run: python services/map/style/palette_contrast.py
+
+      - name: Palette schema validation and unit tests
+        # test_palette_matches_its_schema (in services/map/tests) validates
+        # palette.json against palette.schema.json; the rest of the suite
+        # covers the loader and redundant-encoding invariants.
+        if: hashFiles('services/map/tests/test_palette.py') != ''
+        run: python -m pytest services/map/tests -q
