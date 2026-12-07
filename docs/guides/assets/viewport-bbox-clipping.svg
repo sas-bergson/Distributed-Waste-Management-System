@@ -1,0 +1,108 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 860 440" width="860" height="440" role="img" aria-labelledby="bboxTitle bboxDesc">
+  <title id="bboxTitle">DWMS Viewport Bounding-Box Filtering Diagram</title>
+  <desc id="bboxDesc">Illustrates how GET /v1/viewport clips PostGIS waste locations to the visible screen envelope between min_lon, min_lat and max_lon, max_lat.</desc>
+
+  <!-- Outer card -->
+  <rect x="0" y="0" width="860" height="440" rx="10" fill="#FAFAFA" stroke="#D6D3CD" stroke-width="1.5"/>
+
+  <!-- Header -->
+  <text x="24" y="34" font-family="Segoe UI, Arial, sans-serif" font-size="17" font-weight="700" fill="#1A1A1A">How GET /v1/viewport Filters Map Data to the Visible Screen</text>
+  <text x="24" y="54" font-family="Segoe UI, Arial, sans-serif" font-size="12.5" fill="#555555">PostGIS GiST index returns only points inside the requested WGS 84 envelope (SRID 4326)</text>
+
+  <!-- Full PostGIS Map Canvas (#F2F0EB reference basemap from palette.json) -->
+  <rect x="24" y="72" width="536" height="344" rx="8" fill="#F2F0EB" stroke="#BDB8AE" stroke-width="1.5"/>
+  <text x="38" y="96" font-family="Segoe UI, Arial, sans-serif" font-size="12" font-weight="600" fill="#5F5B52">Full Spatial Store (locations.waste_locations / waste_reports)</text>
+
+  <!-- Subtle background coordinate grid -->
+  <line x1="24" y1="180" x2="560" y2="180" stroke="#E2DFD7" stroke-width="1"/>
+  <line x1="24" y1="290" x2="560" y2="290" stroke="#E2DFD7" stroke-width="1"/>
+  <line x1="200" y1="72" x2="200" y2="416" stroke="#E2DFD7" stroke-width="1"/>
+  <line x1="380" y1="72" x2="380" y2="416" stroke="#E2DFD7" stroke-width="1"/>
+
+  <!-- Active Viewport Bounding Box -->
+  <rect x="64" y="138" width="326" height="236" rx="4" fill="#FFFFFF" fill-opacity="0.58" stroke="#1565C0" stroke-width="2.5" stroke-dasharray="7,4"/>
+  <rect x="74" y="148" width="214" height="22" rx="4" fill="#1565C0"/>
+  <text x="82" y="163" font-family="Segoe UI, Arial, sans-serif" font-size="11.5" font-weight="700" fill="#FFFFFF">Active Operator Viewport (Returned)</text>
+
+  <!-- Bottom-left corner coordinate pin (min_lon, min_lat) -->
+  <circle cx="64" cy="374" r="5" fill="#1565C0"/>
+  <rect x="52" y="382" width="186" height="22" rx="4" fill="#E3F2FD" stroke="#1565C0" stroke-width="1"/>
+  <text x="60" y="397" font-family="Consolas, monospace" font-size="11" font-weight="600" fill="#0D47A1">(min_lon=0.0, min_lat=0.0)</text>
+
+  <!-- Top-right corner coordinate pin (max_lon, max_lat) -->
+  <circle cx="390" cy="138" r="5" fill="#1565C0"/>
+  <rect x="250" y="108" width="186" height="22" rx="4" fill="#E3F2FD" stroke="#1565C0" stroke-width="1"/>
+  <text x="258" y="123" font-family="Consolas, monospace" font-size="11" font-weight="600" fill="#0D47A1">(max_lon=0.1, max_lat=0.1)</text>
+
+  <!-- Point 1 inside viewport: [0.02, 0.02] low + good road -->
+  <line x1="88" y1="336" x2="182" y2="306" stroke="#1B5E20" stroke-width="3.5" stroke-linecap="round"/>
+  <circle cx="132" cy="322" r="8" fill="#F9A825" stroke="#1A1A1A" stroke-width="1.8"/>
+  <text x="98" y="354" font-family="Segoe UI, Arial, sans-serif" font-size="11" font-weight="600" fill="#1A1A1A">[0.02, 0.02] low / good</text>
+
+  <!-- Point 2 inside viewport: [0.05, 0.05] high + degraded dashed road (#C86A00 palette v2.0.0) -->
+  <line x1="176" y1="268" x2="284" y2="244" stroke="#C86A00" stroke-width="3.5" stroke-dasharray="8,5" stroke-linecap="round"/>
+  <circle cx="230" cy="256" r="10" fill="#C62828" stroke="#FFFFFF" stroke-width="1.8"/>
+  <text x="176" y="286" font-family="Segoe UI, Arial, sans-serif" font-size="11" font-weight="600" fill="#1A1A1A">[0.05, 0.05] high / degraded</text>
+
+  <!-- Point 3 inside viewport: [0.08, 0.08] overflow + impassable cross-hatch road -->
+  <line x1="258" y1="204" x2="366" y2="184" stroke="#B71C1C" stroke-width="3.5" stroke-linecap="round"/>
+  <line x1="274" y1="194" x2="282" y2="206" stroke="#B71C1C" stroke-width="2"/>
+  <line x1="298" y1="190" x2="306" y2="202" stroke="#B71C1C" stroke-width="2"/>
+  <line x1="322" y1="185" x2="330" y2="197" stroke="#B71C1C" stroke-width="2"/>
+  <line x1="346" y1="181" x2="354" y2="193" stroke="#B71C1C" stroke-width="2"/>
+  <circle cx="314" cy="194" r="12" fill="#6A1B9A" stroke="#FFFFFF" stroke-width="2"/>
+  <text x="234" y="224" font-family="Segoe UI, Arial, sans-serif" font-size="11" font-weight="600" fill="#1A1A1A">[0.08, 0.08] overflow / impassable</text>
+
+  <!-- Point 4 OUTSIDE viewport: [1.00, 1.00] clipped out by GiST index -->
+  <g opacity="0.55">
+    <line x1="432" y1="210" x2="530" y2="190" stroke="#6D4C41" stroke-width="3.5" stroke-dasharray="2,6" stroke-linecap="round"/>
+    <circle cx="482" cy="200" r="9" fill="#EF6C00" stroke="#1A1A1A" stroke-width="1.5"/>
+  </g>
+  <text x="416" y="232" font-family="Segoe UI, Arial, sans-serif" font-size="11" font-weight="600" fill="#555555">[1.00, 1.00] moderate</text>
+  <rect x="412" y="240" width="136" height="22" rx="4" fill="#ECEAE4" stroke="#9E9E9E" stroke-width="1"/>
+  <text x="420" y="255" font-family="Segoe UI, Arial, sans-serif" font-size="10.5" font-weight="600" fill="#424242">Skipped by GiST Index</text>
+
+  <!-- Right-hand Legend Card (Mandatory DWMS Two-Dimension Legend) -->
+  <rect x="578" y="72" width="258" height="344" rx="8" fill="#FFFFFF" stroke="#D6D3CD" stroke-width="1.5"/>
+  <text x="594" y="98" font-family="Segoe UI, Arial, sans-serif" font-size="13.5" font-weight="700" fill="#1A1A1A">DWMS Palette &amp; Query Legend</text>
+
+  <!-- Dimension A -->
+  <text x="594" y="122" font-family="Segoe UI, Arial, sans-serif" font-size="11.5" font-weight="700" fill="#333333">A. Waste Amount (Marker Fill + Size)</text>
+  <circle cx="604" cy="141" r="5.5" fill="#2E7D32" stroke="#FFFFFF" stroke-width="1.2"/>
+  <text x="620" y="145" font-family="Segoe UI, Arial, sans-serif" font-size="11" fill="#1A1A1A">empty / clear (0-10%)</text>
+
+  <circle cx="604" cy="162" r="6.5" fill="#F9A825" stroke="#1A1A1A" stroke-width="1.2"/>
+  <text x="620" y="166" font-family="Segoe UI, Arial, sans-serif" font-size="11" fill="#1A1A1A">low (11-40%)</text>
+
+  <circle cx="604" cy="183" r="7.5" fill="#EF6C00" stroke="#1A1A1A" stroke-width="1.2"/>
+  <text x="620" y="187" font-family="Segoe UI, Arial, sans-serif" font-size="11" fill="#1A1A1A">moderate (41-70%)</text>
+
+  <circle cx="604" cy="205" r="8.5" fill="#C62828" stroke="#FFFFFF" stroke-width="1.2"/>
+  <text x="620" y="209" font-family="Segoe UI, Arial, sans-serif" font-size="11" fill="#1A1A1A">high (71-90%)</text>
+
+  <circle cx="604" cy="229" r="9.5" fill="#6A1B9A" stroke="#FFFFFF" stroke-width="1.2"/>
+  <text x="620" y="233" font-family="Segoe UI, Arial, sans-serif" font-size="11" fill="#1A1A1A">overflow (&gt;90%)</text>
+
+  <circle cx="604" cy="252" r="7" fill="#9E9E9E" fill-opacity="0.5" stroke="#424242" stroke-width="1.2"/>
+  <text x="620" y="256" font-family="Segoe UI, Arial, sans-serif" font-size="11" fill="#1A1A1A">unknown / stale (&gt;7 days)</text>
+
+  <!-- Dimension B -->
+  <line x1="594" y1="272" x2="820" y2="272" stroke="#E6E4DF" stroke-width="1"/>
+  <text x="594" y="292" font-family="Segoe UI, Arial, sans-serif" font-size="11.5" font-weight="700" fill="#333333">B. Road Condition (Stroke + Pattern)</text>
+
+  <line x1="594" y1="310" x2="630" y2="310" stroke="#1B5E20" stroke-width="3"/>
+  <text x="640" y="314" font-family="Segoe UI, Arial, sans-serif" font-size="11" fill="#1A1A1A">good (solid)</text>
+
+  <line x1="594" y1="332" x2="630" y2="332" stroke="#C86A00" stroke-width="3" stroke-dasharray="6,4"/>
+  <text x="640" y="336" font-family="Segoe UI, Arial, sans-serif" font-size="11" fill="#1A1A1A">degraded (dashed)</text>
+
+  <line x1="594" y1="354" x2="630" y2="354" stroke="#6D4C41" stroke-width="3" stroke-dasharray="2,5" stroke-linecap="round"/>
+  <text x="640" y="358" font-family="Segoe UI, Arial, sans-serif" font-size="11" fill="#1A1A1A">unpaved (dotted)</text>
+
+  <line x1="594" y1="376" x2="630" y2="376" stroke="#B71C1C" stroke-width="3"/>
+  <line x1="600" y1="371" x2="606" y2="381" stroke="#B71C1C" stroke-width="1.8"/>
+  <line x1="614" y1="371" x2="620" y2="381" stroke="#B71C1C" stroke-width="1.8"/>
+  <text x="640" y="380" font-family="Segoe UI, Arial, sans-serif" font-size="11" fill="#1A1A1A">impassable (cross-hatch)</text>
+
+  <text x="594" y="404" font-family="Segoe UI, Arial, sans-serif" font-size="10.5" fill="#666666">Endpoint sends token IDs; palette styles them.</text>
+</svg>
