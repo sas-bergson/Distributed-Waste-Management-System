@@ -48,10 +48,11 @@ def test_missing_if_match_is_428(header: str | None) -> None:
 
 
 @pytest.mark.parametrize("header", ['W/"1"', "*", "1", '"0"', '"-1"', '"1", "2"', '"abc"', '"01"'])
-def test_malformed_if_match_is_400(header: str) -> None:
+def test_malformed_if_match_is_422(header: str) -> None:
     with pytest.raises(InvalidIfMatchError) as exc:
         parse_if_match(header)
-    assert exc.value.status_code == 400
+    assert exc.value.status_code == 422
+    assert exc.value.code == "VALIDATION_ERROR"
 
 
 def test_if_match_tolerates_surrounding_spaces() -> None:

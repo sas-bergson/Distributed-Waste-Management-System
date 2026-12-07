@@ -57,7 +57,6 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/SpfRequest'
-        '400': { $ref: '#/components/responses/ValidationError' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404':
@@ -85,10 +84,18 @@ paths:
                 idempotencyInProgress:
                   value: { code: IDEMPOTENCY_IN_PROGRESS, message: A call with this key is still running., request_id: 01HVXL7Q2M3N4P5R6S7T8V9W0X }
         '422':
-          description: '`IDEMPOTENCY_KEY_REUSED`: same key sent with a different body.'
+          description: |
+            `VALIDATION_ERROR`: the body is malformed or a field is invalid
+            (FastAPI's default status for validation errors).
+            `IDEMPOTENCY_KEY_REUSED`: same key sent with a different body.
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
+              examples:
+                validationError:
+                  value: { code: VALIDATION_ERROR, message: location_id is required., request_id: 01HVXL7Q2M3N4P5R6S7T8V9W0X }
+                idempotencyKeyReused:
+                  value: { code: IDEMPOTENCY_KEY_REUSED, message: This key was already used with a different body., request_id: 01HVXL7Q2M3N4P5R6S7T8V9W0X }
         '503':
           description: '`LOCATIONS_UNAVAILABLE`: the Locations service could not be reached; nothing was stored.'
           content:
@@ -170,7 +177,8 @@ components:
       required: true
       description: |
         For every state transition (Features 31, 33, 34): the `ETag` from the
-        caller's last read. Missing → `428 PRECONDITION_REQUIRED`. Stale →
+        caller's last read. Missing → `428 PRECONDITION_REQUIRED`. Not a
+        single strong tag (e.g. `W/"1"`, `*`) → `422 VALIDATION_ERROR`. Stale →
         `409 REQUEST_STATE_CONFLICT` with the current state and version.
         A transition not allowed from the current state →
         `409 INVALID_TRANSITION`.
@@ -182,11 +190,6 @@ components:
       schema: { type: string, example: '"1"' }
 
   responses:
-    ValidationError:
-      description: '`VALIDATION_ERROR`: the body is malformed or a field is invalid.'
-      content:
-        application/json:
-          schema: { $ref: '#/components/schemas/Error' }
     Unauthorized:
       description: '`UNAUTHORIZED`: missing, expired or invalid token.'
       content:

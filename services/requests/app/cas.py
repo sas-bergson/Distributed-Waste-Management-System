@@ -47,7 +47,7 @@ def parse_if_match(header: str | None) -> int:
     """Return the expected version from an If-Match header.
 
     Missing -> 428 PRECONDITION_REQUIRED; malformed (weak tag, '*', several
-    tags, not a positive integer) -> 400 VALIDATION_ERROR.
+    tags, not a positive integer) -> 422 VALIDATION_ERROR.
     """
     if header is None or not header.strip():
         raise PreconditionRequiredError("If-Match is required for state transitions.")

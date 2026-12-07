@@ -26,7 +26,7 @@ class RequestNotFoundError(RequestServiceError):
 
 
 class InvalidIfMatchError(RequestServiceError):
-    status_code = 400
+    status_code = 422
     code = "VALIDATION_ERROR"
 
 
