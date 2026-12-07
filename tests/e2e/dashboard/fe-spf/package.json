@@ -1,0 +1,16 @@
+{
+  "name": "dwms-fe-spf-e2e",
+  "private": true,
+  "description": "E2E and contract test suite for Feature 41: Dashboard SPF Queue & Live Status (test/obj3/fe-spf-e2e)",
+  "scripts": {
+    "test": "playwright test",
+    "test:queue": "playwright test spf-queue.spec.ts",
+    "test:live": "playwright test spf-live-status.spec.ts",
+    "list": "playwright test --list",
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.49.1",
+    "typescript": "^5.6.3"
+  }
+}
