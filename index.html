@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <title>Dense Map Clustering</title>
+  <meta charset="utf-8" />
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <style>
+    body { margin: 0; font-family: sans-serif; }
+    #map { height: 100vh; width: 100vw; }
+    .panel {
+      position: absolute; top: 10px; right: 10px; z-index: 1000;
+      background: white; padding: 10px; border-radius: 8px;
+      box-shadow: 0 2px 8px rgba(0,0,0,0.2); width: 220px;
+    }
+    .panel strong { display: block; margin-bottom: 6px; }
+    .panel button {
+      display: block; width: 100%; margin: 4px 0; padding: 6px;
+      cursor: pointer; border: 1px solid #ccc; border-radius: 4px;
+      background: #f5f5f5;
+    }
+    .panel button:hover { background: #e5e5e5; }
+    .cluster-icon {
+      background: rgba(255, 100, 0, 0.75);
+      border: 2px solid white;
+      border-radius: 50%;
+      color: white;
+      font-weight: bold;
+      text-align: center;
+      display: flex; align-items: center; justify-content: center;
+      box-shadow: 0 0 6px rgba(0,0,0,0.4);
+    }
+  </style>
+</head>
+<body>
+  <div id="map"></div>
+  <div class="panel">
+    <strong>Clustering Demo</strong>
+    <button onclick="loadSample()">Load Sample (NYC + LA)</button>
+    <button onclick="loadRandom(500)">Generate 500 random points</button>
+    <button onclick="loadRandom(2000)">Generate 2000 random points</button>
+    <button onclick="clearMap()">Clear</button>
+  </div>
+
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script>
+    const map = L.map('map').setView([37, -96], 4);
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      attribution: '© OpenStreetMap contributors',
+      maxZoom: 19
+    }).addTo(map);
+
+    const clusterLayer = L.layerGroup().addTo(map);
+    const pointLayer = L.layerGroup().addTo(map);
+
+    function clearMap() {
+      clusterLayer.clearLayers();
+      pointLayer.clearLayers();
+    }
+
+    async function clusterAndRender(points, minClusterSize) {
+      clearMap();
+
+      // Draw raw points first (blue dots)
+      points.forEach(p => {
+        L.circleMarker([p.lat, p.lon], {
+          radius: 3, color: '#3388ff', fillOpacity: 0.6, weight: 0
+        }).addTo(pointLayer);
+      });
+
+      // Call the FastAPI clustering endpoint
+      const res = await fetch('/cluster', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ points, min_cluster_size: minClusterSize })
+      });
+
+      if (!res.ok) {
+        alert('Clustering failed: ' + res.status);
+        return;
+      }
+
+      const geojson = await res.json();
+
+      // Draw clusters (orange circles with counts) and noise (grey dots)
+      geojson.features.forEach(f => {
+        if (f.properties.cluster) {
+          const [lon, lat] = f.geometry.coordinates;
+          const count = f.properties.point_count;
+          const size = Math.min(20 + Math.sqrt(count) * 6, 60);
+          const icon = L.divIcon({
+            className: '',
+            html: `<div class="cluster-icon" style="width:${size}px;height:${size}px;font-size:${Math.max(11, size/3)}px">${count}</div>`,
+            iconSize: [size, size],
+            iconAnchor: [size/2, size/2]
+          });
+          L.marker([lat, lon], { icon }).addTo(clusterLayer);
+        } else {
+          const [lon, lat] = f.geometry.coordinates;
+          L.circleMarker([lat, lon], {
+            radius: 4, color: '#888', fillOpacity: 0.8, weight: 1
+          }).addTo(clusterLayer);
+        }
+      });
+    }
+
+    function loadSample() {
+      const nyc = [
+        { lat: 40.7128, lon: -74.0060 },
+        { lat: 40.7130, lon: -74.0065 },
+        { lat: 40.7125, lon: -74.0055 },
+        { lat: 40.7135, lon: -74.0070 },
+        { lat: 40.7120, lon: -74.0068 }
+      ];
+      const la = [
+        { lat: 34.0522, lon: -118.2437 },
+        { lat: 34.0525, lon: -118.2440 },
+        { lat: 34.0520, lon: -118.2435 },
+        { lat: 34.0530, lon: -118.2445 },
+        { lat: 34.0515, lon: -118.2430 }
+      ];
+      clusterAndRender([...nyc, ...la], 3);
+      map.setView([37, -96], 4);
+    }
+
+    function loadRandom(n) {
+      const points = [];
+      const centers = [
+        [40.7128, -74.0060],   // NYC
+        [34.0522, -118.2437],  // LA
+        [41.8781, -87.6298],   // Chicago
+        [29.7604, -95.3698],   // Houston
+        [47.6062, -122.3321]   // Seattle
+      ];
+      for (let i = 0; i < n; i++) {
+        const c = centers[i % centers.length];
+        points.push({
+          lat: c[0] + (Math.random() - 0.5) * 0.4,
+          lon: c[1] + (Math.random() - 0.5) * 0.4
+        });
+      }
+      clusterAndRender(points, Math.max(3, Math.floor(n / 100)));
+      map.setView([37, -96], 4);
+    }
+  </script>
+</body>
+</html>
