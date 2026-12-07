@@ -1,0 +1,146 @@
+﻿openapi: 3.1.0
+
+info:
+  title: DWMS Realtime Service API
+  version: 0.1.0
+  license:
+    name: MIT
+    url: https://opensource.org/license/mit
+  description: |
+    Initial API contract for Feature 36 - WebSocket Hub.
+
+    This contract documents the proposed HTTP WebSocket handshake.
+    WebSocket message definitions will be documented separately
+    after agreement on the event protocol.
+
+    Production authentication depends on Feature 12.
+    The authentication mechanism for browser WebSocket clients
+    remains pending. This contract is not production-ready.
+
+servers:
+  - url: /
+
+tags:
+  - name: Realtime
+    description: WebSocket connection and service health
+
+paths:
+  /healthz:
+    get:
+      tags:
+        - Realtime
+      summary: Check realtime service health
+      operationId: getRealtimeHealth
+      security: []
+      responses:
+        '200':
+          description: Realtime service is healthy
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - status
+                  - service
+                properties:
+                  status:
+                    type: string
+                    const: ok
+                  service:
+                    type: string
+                    const: realtime
+        '500':
+          description: Realtime service is unhealthy
+
+  /ws:
+    get:
+      tags:
+        - Realtime
+      summary: Establish a WebSocket connection
+      operationId: connectWebSocket
+      description: |
+        Proposed WebSocket endpoint.
+
+        Clients initiate an HTTP WebSocket upgrade handshake.
+        A successful handshake returns HTTP 101.
+
+        This operation documents the HTTP handshake only.
+        WebSocket message formats and event names remain
+        subject to a separate protocol agreement.
+
+        Production authentication must be integrated with
+        Feature 12 before this endpoint is deployed.
+
+        The authentication mechanism for browser clients
+        requires team agreement.
+
+        Tenant authorization must be enforced server-side.
+        Clients must not be allowed to subscribe to another
+        municipality or district by supplying an arbitrary
+        tenant identifier.
+      parameters:
+        - name: Upgrade
+          in: header
+          required: true
+          schema:
+            type: string
+            const: websocket
+        - name: Connection
+          in: header
+          required: true
+          schema:
+            type: string
+            example: Upgrade
+        - name: Sec-WebSocket-Version
+          in: header
+          required: true
+          schema:
+            type: string
+            const: '13'
+        - name: Sec-WebSocket-Key
+          in: header
+          required: true
+          schema:
+            type: string
+          description: Base64-encoded WebSocket handshake key.
+      responses:
+        '101':
+          description: WebSocket protocol upgrade successful
+          headers:
+            Upgrade:
+              schema:
+                type: string
+                const: websocket
+            Connection:
+              schema:
+                type: string
+                example: Upgrade
+            Sec-WebSocket-Accept:
+              schema:
+                type: string
+        '400':
+          description: Invalid WebSocket handshake
+        '401':
+          description: Authentication required or invalid
+        '403':
+          description: Connection not authorized
+
+x-dwms-feature:
+  id: 36
+  name: WebSocket Hub
+  objective: 3
+  deployment:
+    container: PS
+    strategy: M-sticky
+    sessionAffinity: required
+  dependencies:
+    - feature: 12
+      name: JWT Login and Refresh
+  excludedResponsibilities:
+    - feature: 37
+      name: Redis fanout and replay
+  pendingDecisions:
+    - WebSocket event names
+    - WebSocket message schemas
+    - Authentication mechanism for browser clients
+    - Subscription protocol
