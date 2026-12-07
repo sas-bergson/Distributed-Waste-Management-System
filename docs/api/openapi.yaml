@@ -1,0 +1,195 @@
+openapi: 3.1.0
+
+info:
+  title: DWMS Authentication API
+  version: 1.0.0
+  license:
+    name: MIT
+    identifier: MIT
+  description: |
+    API contract for authentication-related operations in the
+    Distributed Waste Management System.
+
+    This specification currently documents citizen registration.
+    Additional authentication endpoints can be added as their
+    respective features are implemented.
+
+servers:
+  - url: /
+    description: API hosted on the current server.
+
+paths:
+  /api/v1/auth/register:
+    post:
+      operationId: registerCitizen
+      summary: Register a citizen
+      description: |
+        Creates a new citizen account using their full name,
+        email address, and password.
+
+        Registration does not require email verification.
+        The account becomes active immediately after successful
+        creation.
+
+        The supplied email address must be unique. Email addresses
+        are normalized before uniqueness checks, using a
+        case-insensitive comparison.
+
+        Passwords must be securely hashed before storage.
+        This endpoint does not issue access or refresh tokens.
+        Citizens must use the login endpoint to authenticate.
+      tags:
+        - Authentication
+      security: []
+      requestBody:
+        required: true
+        description: Citizen registration details.
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CitizenRegistrationRequest'
+            example:
+              full_name: John Doe
+              email: john@example.com
+              password: A-Strong-Password-123
+
+      responses:
+        '201':
+          description: Citizen account created successfully.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CitizenRegistrationResponse'
+              example:
+                message: Citizen registered successfully
+                citizen:
+                  id: 550e8400-e29b-41d4-a716-446655440000
+                  full_name: John Doe
+                  email: john@example.com
+
+        '400':
+          description: Invalid registration data.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+              example:
+                error:
+                  code: VALIDATION_ERROR
+                  message: The supplied registration data is invalid.
+
+        '409':
+          description: An account with the supplied email already exists.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+              example:
+                error:
+                  code: EMAIL_ALREADY_EXISTS
+                  message: An account with this email already exists.
+
+        '500':
+          description: Unexpected internal server error.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+              example:
+                error:
+                  code: INTERNAL_SERVER_ERROR
+                  message: An unexpected error occurred.
+
+components:
+  schemas:
+    CitizenRegistrationRequest:
+      type: object
+      additionalProperties: false
+      required:
+        - full_name
+        - email
+        - password
+      properties:
+        full_name:
+          type: string
+          minLength: 2
+          maxLength: 120
+          description: Citizen's full name.
+          example: John Doe
+
+        email:
+          type: string
+          format: email
+          maxLength: 254
+          description: |
+            Citizen's email address. Leading and trailing whitespace
+            should be removed before processing. Email uniqueness
+            checks should be case-insensitive.
+          example: john@example.com
+
+        password:
+          type: string
+          format: password
+          minLength: 8
+          maxLength: 128
+          writeOnly: true
+          description: |
+            Account password. The password must never be stored
+            or returned in plain text.
+          example: A-Strong-Password-123
+
+    CitizenRegistrationResponse:
+      type: object
+      additionalProperties: false
+      required:
+        - message
+        - citizen
+      properties:
+        message:
+          type: string
+          example: Citizen registered successfully
+
+        citizen:
+          type: object
+          additionalProperties: false
+          required:
+            - id
+            - full_name
+            - email
+          properties:
+            id:
+              type: string
+              description: Unique identifier assigned to the citizen.
+              example: 550e8400-e29b-41d4-a716-446655440000
+
+            full_name:
+              type: string
+              example: John Doe
+
+            email:
+              type: string
+              format: email
+              example: john@example.com
+
+    ApiError:
+      type: object
+      additionalProperties: false
+      required:
+        - error
+      properties:
+        error:
+          type: object
+          additionalProperties: false
+          required:
+            - code
+            - message
+          properties:
+            code:
+              type: string
+              description: Machine-readable error code.
+              example: VALIDATION_ERROR
+
+            message:
+              type: string
+              description: Human-readable explanation of the error.
+              example: The supplied registration data is invalid.
