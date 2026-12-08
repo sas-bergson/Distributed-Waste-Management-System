@@ -1,0 +1,585 @@
+openapi: 3.1.0
+
+info:
+  title: DWMS Analytics API - Heatmap and PDF Export
+  version: 0.1.0
+  license:
+    name: MIT
+    identifier: MIT
+  description: |
+    Contract for Feature 47 (heatmap and PDF export) of the Distributed Waste
+    Management System. It is served by the `analytics` service
+    (`services/analytics/`) next to the waste-volume endpoints of Feature 45
+    and is reached only through the API gateway under
+    `/api/v1/analytics/export`.
+
+    **Relation to Feature 45.** This file does not repeat the schemas of
+    `analytics.yaml` (Feature 45, PR #149). It references its parameters
+    (`from`, `to`, `waste_type`, `tenant_id`), enums (`AmountBucket`,
+    `WasteType`), count objects (`LocationCounts`, `ReportCounts`) and error
+    responses, so the two contracts cannot drift apart. The two files must be
+    published in the same folder.
+
+    **Two parts.**
+    1. `GET /heatmap` returns weighted points that a client (the dashboard) can
+       draw as a heatmap layer. It is computed from the same grid cells as
+       `/volume/areas` of Feature 45 and adds one number per cell: `weight`.
+    2. `POST /reports` starts the creation of a PDF report (an asynchronous
+       job, because rendering is slow and CPU-heavy). The client polls the job
+       and downloads the file when it is ready.
+
+    **Who can call it.** Only `supervisor` and `admin` roles, as in Feature 45;
+    other roles receive `403`. The role names are provisional until the
+    role-name issue (#197) is decided. Tenancy is the same as Feature 45:
+    results are limited to the caller's `tenant_id` claim, and only an `admin`
+    may pass `tenant_id` to read another district. A job can be read and
+    downloaded only by the user who created it and by `admin` users of the same
+    tenant; anyone else receives `404`, so the existence of a job is not
+    revealed.
+
+    **Heatmap weight.** Each location contributes a severity score according
+    to its amount bucket at the end of the period: `empty` 0, `low` 1,
+    `moderate` 2, `high` 3, `overflow` 4, `unknown` (stale) 0. The raw score of
+    a cell is the sum of the scores of its locations. `weight` is the raw score
+    divided by the largest raw score among the cells returned, so it is always
+    between 0 and 1, and it is 0 for every cell when the largest raw score is
+    zero. With `weighting=count` the raw score is simply the number of locations
+    in the cell. The formula is part of the contract, so that two heatmaps of
+    the same data agree.
+
+    **Colours.** This contract carries no colour values. The PDF and any image
+    rendering take their colours from the published `palette.json` (Feature
+    25), never from the export code.
+
+    **Freshness and snapshot.** The data come from the analytics read model,
+    which can lag behind the live map. Every response carries `data_as_of`. A
+    report job pins one snapshot: all its sections are computed as of the same
+    instant (`snapshot.as_of`). This needs an `as_of` option on the Feature 45
+    endpoints; until that exists, the job records the `data_as_of` of each
+    section and sets `snapshot.consistent` to `false` if they differ.
+
+    **Provisional values** (to be confirmed in review): at most 2 active jobs
+    (queued or running) per tenant, a generated file is kept for 24 hours, and
+    a file is limited to 20 MB.
+
+    **Implementation note (not part of the contract).** The service runs as
+    several identical replicas, so a generated file must not live only on the
+    disk of the replica that built it. Where it is kept is recorded in the
+    Feature 47 ADR.
+
+servers:
+  - url: /
+    description: API gateway on the current host.
+
+tags:
+  - name: Export
+    description: Heatmap data and PDF reports.
+
+security:
+  - bearerAuth: []
+
+paths:
+  /api/v1/analytics/export/heatmap:
+    get:
+      operationId: getHeatmap
+      summary: Weighted points for a heatmap layer
+      description: |
+        Groups waste locations into geohash cells (as `/volume/areas` does) and
+        returns one GeoJSON point per non-empty cell, with a normalised
+        `weight` for a heatmap layer. See "Heatmap weight" in the description of
+        this API. At most 5000 cells are returned; a larger result is rejected
+        with `TOO_MANY_CELLS`, so the client should zoom in or lower
+        `precision`.
+      tags: [Export]
+      parameters:
+        - $ref: './analytics.yaml#/components/parameters/From'
+        - $ref: './analytics.yaml#/components/parameters/To'
+        - $ref: './analytics.yaml#/components/parameters/WasteType'
+        - $ref: './analytics.yaml#/components/parameters/TenantId'
+        - $ref: '#/components/parameters/Bbox'
+        - $ref: '#/components/parameters/Precision'
+        - name: weighting
+          in: query
+          required: false
+          description: How the raw score of a cell is computed.
+          schema:
+            type: string
+            enum: [severity, count]
+            default: severity
+      responses:
+        '200':
+          description: Heatmap points computed.
+          headers:
+            Cache-Control:
+              $ref: './analytics.yaml#/components/headers/CacheControl'
+          content:
+            application/geo+json:
+              schema:
+                $ref: '#/components/schemas/Heatmap'
+              example:
+                type: FeatureCollection
+                tenant_id: district-douala-01
+                data_as_of: '2026-11-30T23:58:12Z'
+                weighting: severity
+                precision: 6
+                max_raw_score: 32
+                features:
+                  - type: Feature
+                    id: s0wzhc
+                    geometry: { type: Point, coordinates: [9.7064, 4.0512] }
+                    properties:
+                      geohash: s0wzhc
+                      locations: 14
+                      by_bucket: { empty: 1, low: 3, moderate: 5, high: 3, overflow: 2, unknown: 0 }
+                      raw_score: 30
+                      weight: 0.938
+                  - type: Feature
+                    id: s0wzhd
+                    geometry: { type: Point, coordinates: [9.7119, 4.0512] }
+                    properties:
+                      geohash: s0wzhd
+                      locations: 12
+                      by_bucket: { empty: 0, low: 2, moderate: 3, high: 4, overflow: 3, unknown: 0 }
+                      raw_score: 32
+                      weight: 1.0
+        '400': { $ref: './analytics.yaml#/components/responses/BadRequest' }
+        '401': { $ref: './analytics.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: './analytics.yaml#/components/responses/Forbidden' }
+        '500': { $ref: './analytics.yaml#/components/responses/InternalError' }
+
+  /api/v1/analytics/export/reports:
+    post:
+      operationId: createReportJob
+      summary: Start the creation of a PDF report
+      description: |
+        Validates the request and starts an asynchronous job. The request is
+        checked before the job is accepted (period, number of intervals, number
+        of cells), so a request that can never succeed fails here with `400`
+        and not later inside the job.
+
+        Send an `Idempotency-Key` so that a retry after a lost response does
+        not start a second job. A repeated key with the same body returns the
+        original job with `200`; the same key with a different body is
+        rejected with `409` (`IDEMPOTENCY_KEY_REUSED`).
+
+        A tenant can have at most 2 active jobs; a third request is rejected
+        with `429` and a `Retry-After` header.
+      tags: [Export]
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ExportRequest'
+            example:
+              from: '2026-11-01T00:00:00Z'
+              to: '2026-12-01T00:00:00Z'
+              sections: [summary, timeseries, heatmap]
+              interval: week
+              tz: Africa/Douala
+              precision: 6
+              locale: fr
+              title: Rapport mensuel - Douala 1
+      responses:
+        '202':
+          description: Job accepted.
+          headers:
+            Location:
+              description: URL of the job.
+              schema: { type: string, example: /api/v1/analytics/export/reports/0b8f6c52-5d0e-4f0e-9e3a-0c6d5a1f7b21 }
+            Retry-After:
+              description: Seconds to wait before the first poll.
+              schema: { type: integer, example: 2 }
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ExportJob'
+              example:
+                id: 0b8f6c52-5d0e-4f0e-9e3a-0c6d5a1f7b21
+                status: queued
+                created_at: '2026-12-01T08:00:00Z'
+                started_at: null
+                finished_at: null
+                expires_at: null
+                snapshot: { as_of: null, consistent: null }
+                download_url: null
+                page_count: null
+                size_bytes: null
+                error: null
+                request:
+                  from: '2026-11-01T00:00:00Z'
+                  to: '2026-12-01T00:00:00Z'
+                  sections: [summary, timeseries, heatmap]
+                  interval: week
+                  tz: Africa/Douala
+                  precision: 6
+                  locale: fr
+                  title: Rapport mensuel - Douala 1
+        '200':
+          description: The `Idempotency-Key` was used before with the same body; the original job is returned.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ExportJob'
+        '400': { $ref: './analytics.yaml#/components/responses/BadRequest' }
+        '401': { $ref: './analytics.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: './analytics.yaml#/components/responses/Forbidden' }
+        '409': { $ref: '#/components/responses/IdempotencyConflict' }
+        '429': { $ref: '#/components/responses/TooManyJobs' }
+        '500': { $ref: './analytics.yaml#/components/responses/InternalError' }
+
+  /api/v1/analytics/export/reports/{job_id}:
+    get:
+      operationId: getReportJob
+      summary: Status of a report job
+      description: |
+        Poll until `status` is `succeeded`, `failed` or `expired`. While the job
+        is `queued` or `running`, the `Retry-After` header suggests how many
+        seconds to wait before the next call.
+      tags: [Export]
+      parameters:
+        - $ref: '#/components/parameters/JobId'
+      responses:
+        '200':
+          description: Current state of the job.
+          headers:
+            Retry-After:
+              description: Present while the job is `queued` or `running`. Seconds to wait before the next poll.
+              schema: { type: integer, example: 2 }
+            Cache-Control:
+              description: Job state must not be cached.
+              schema: { type: string, example: 'private, no-store' }
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ExportJob'
+              example:
+                id: 0b8f6c52-5d0e-4f0e-9e3a-0c6d5a1f7b21
+                status: succeeded
+                created_at: '2026-12-01T08:00:00Z'
+                started_at: '2026-12-01T08:00:01Z'
+                finished_at: '2026-12-01T08:00:09Z'
+                expires_at: '2026-12-02T08:00:09Z'
+                snapshot: { as_of: '2026-12-01T07:59:58Z', consistent: true }
+                download_url: /api/v1/analytics/export/reports/0b8f6c52-5d0e-4f0e-9e3a-0c6d5a1f7b21/download
+                page_count: 6
+                size_bytes: 482113
+                error: null
+                request:
+                  from: '2026-11-01T00:00:00Z'
+                  to: '2026-12-01T00:00:00Z'
+                  sections: [summary, timeseries, heatmap]
+                  interval: week
+                  tz: Africa/Douala
+                  precision: 6
+                  locale: fr
+                  title: Rapport mensuel - Douala 1
+        '401': { $ref: './analytics.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: './analytics.yaml#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/JobNotFound' }
+        '500': { $ref: './analytics.yaml#/components/responses/InternalError' }
+
+  /api/v1/analytics/export/reports/{job_id}/download:
+    get:
+      operationId: downloadReport
+      summary: Download the finished PDF
+      description: |
+        Returns the PDF of a job whose status is `succeeded`. Returns `409`
+        (`JOB_NOT_READY`) while the job is `queued` or `running` or after it
+        `failed`, and `410` (`JOB_EXPIRED`) after the file was removed.
+      tags: [Export]
+      parameters:
+        - $ref: '#/components/parameters/JobId'
+      responses:
+        '200':
+          description: The PDF file.
+          headers:
+            Content-Disposition:
+              description: Suggested file name.
+              schema: { type: string, example: 'attachment; filename="dwms-waste-report-2026-11.pdf"' }
+            Cache-Control:
+              description: The file may contain district data and must not be stored by shared caches.
+              schema: { type: string, example: 'private, no-store' }
+          content:
+            application/pdf:
+              schema:
+                type: string
+                format: binary
+        '401': { $ref: './analytics.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: './analytics.yaml#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/JobNotFound' }
+        '409': { $ref: '#/components/responses/JobNotReady' }
+        '410': { $ref: '#/components/responses/JobExpired' }
+        '500': { $ref: './analytics.yaml#/components/responses/InternalError' }
+
+components:
+  securitySchemes:
+    bearerAuth:
+      $ref: './analytics.yaml#/components/securitySchemes/bearerAuth'
+
+  parameters:
+    Bbox:
+      name: bbox
+      in: query
+      required: false
+      description: |
+        `minLon,minLat,maxLon,maxLat` in WGS 84 (EPSG:4326). If omitted, the
+        bounding box of the tenant's locations in the period is used; if there
+        are none, an empty collection is returned.
+      style: form
+      explode: false
+      schema:
+        type: array
+        minItems: 4
+        maxItems: 4
+        items:
+          type: number
+      example: [9.65, 3.98, 9.80, 4.10]
+    Precision:
+      name: precision
+      in: query
+      required: false
+      description: Geohash length. 5 is about 4.9 km cells, 6 about 1.2 km, 7 about 150 m.
+      schema:
+        type: integer
+        minimum: 4
+        maximum: 7
+        default: 6
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: false
+      description: |
+        Client-chosen unique value (a UUID is fine) that makes a retry safe.
+        Keys are remembered for 24 hours.
+      schema:
+        type: string
+        minLength: 16
+        maxLength: 128
+    JobId:
+      name: job_id
+      in: path
+      required: true
+      description: Identifier returned when the job was created.
+      schema:
+        type: string
+        format: uuid
+
+  responses:
+    IdempotencyConflict:
+      description: The `Idempotency-Key` was already used with a different request body (`IDEMPOTENCY_KEY_REUSED`).
+      content:
+        application/json:
+          schema: { $ref: './analytics.yaml#/components/schemas/ApiError' }
+          example:
+            error: { code: IDEMPOTENCY_KEY_REUSED, message: This Idempotency-Key was already used with a different request. }
+    TooManyJobs:
+      description: The tenant already has the maximum number of active jobs (`TOO_MANY_JOBS`).
+      headers:
+        Retry-After:
+          description: Seconds to wait before trying again.
+          schema: { type: integer, example: 10 }
+      content:
+        application/json:
+          schema: { $ref: './analytics.yaml#/components/schemas/ApiError' }
+          example:
+            error: { code: TOO_MANY_JOBS, message: Two reports are already being prepared for this district. Try again shortly. }
+    JobNotFound:
+      description: No such job, or it belongs to another user or tenant (`JOB_NOT_FOUND`).
+      content:
+        application/json:
+          schema: { $ref: './analytics.yaml#/components/schemas/ApiError' }
+          example:
+            error: { code: JOB_NOT_FOUND, message: Report not found. }
+    JobNotReady:
+      description: The job has no file yet, or it failed (`JOB_NOT_READY`).
+      content:
+        application/json:
+          schema: { $ref: './analytics.yaml#/components/schemas/ApiError' }
+          example:
+            error: { code: JOB_NOT_READY, message: The report is not ready. }
+    JobExpired:
+      description: The file was removed after its retention period (`JOB_EXPIRED`). Create a new job.
+      content:
+        application/json:
+          schema: { $ref: './analytics.yaml#/components/schemas/ApiError' }
+          example:
+            error: { code: JOB_EXPIRED, message: The report file is no longer available. Create a new report. }
+
+  schemas:
+    HeatmapProperties:
+      type: object
+      required: [geohash, locations, by_bucket, raw_score, weight]
+      properties:
+        geohash: { type: string, minLength: 4, maxLength: 7 }
+        locations: { type: integer, minimum: 1 }
+        by_bucket: { $ref: './analytics.yaml#/components/schemas/LocationCounts' }
+        raw_score:
+          type: number
+          minimum: 0
+          description: Sum of the severity scores of the locations in the cell (or their number, with `weighting=count`).
+        weight:
+          type: number
+          minimum: 0
+          maximum: 1
+          description: '`raw_score` divided by `max_raw_score`; 0 when `max_raw_score` is 0.'
+
+    Heatmap:
+      type: object
+      required: [type, tenant_id, data_as_of, weighting, precision, max_raw_score, features]
+      properties:
+        type: { const: FeatureCollection }
+        tenant_id: { type: string }
+        data_as_of:
+          type: string
+          format: date-time
+          description: Timestamp of the newest location event applied to the read model.
+        weighting:
+          type: string
+          enum: [severity, count]
+        precision:
+          type: integer
+          minimum: 4
+          maximum: 7
+        max_raw_score:
+          type: number
+          minimum: 0
+          description: Largest `raw_score` among the returned cells; the divisor of every `weight`.
+        features:
+          type: array
+          maxItems: 5000
+          items:
+            type: object
+            required: [type, id, geometry, properties]
+            properties:
+              type: { const: Feature }
+              id: { type: string, description: Same as `properties.geohash`. }
+              geometry:
+                type: object
+                required: [type, coordinates]
+                properties:
+                  type: { const: Point }
+                  coordinates:
+                    type: array
+                    description: '[longitude, latitude] of the cell centre.'
+                    minItems: 2
+                    maxItems: 2
+                    items: { type: number }
+              properties:
+                $ref: '#/components/schemas/HeatmapProperties'
+
+    ReportSection:
+      type: string
+      enum: [summary, timeseries, heatmap]
+
+    ExportRequest:
+      type: object
+      additionalProperties: false
+      required: [from, to]
+      properties:
+        from:
+          type: string
+          format: date-time
+          description: Start of the period (inclusive), RFC 3339.
+        to:
+          type: string
+          format: date-time
+          description: End of the period (exclusive), RFC 3339. Must be after `from` and at most 366 days later.
+        waste_type:
+          type: array
+          description: Keep only these waste types. Default is all types.
+          items: { $ref: './analytics.yaml#/components/schemas/WasteType' }
+        tenant_id:
+          type: string
+          description: Admin only. Reads another district.
+        sections:
+          type: array
+          minItems: 1
+          uniqueItems: true
+          description: Which parts the PDF contains. Default is all three.
+          items: { $ref: '#/components/schemas/ReportSection' }
+          default: [summary, timeseries, heatmap]
+        interval:
+          type: string
+          enum: [day, week, month]
+          default: week
+          description: Interval of the time series section.
+        tz:
+          type: string
+          default: Africa/Douala
+          description: IANA time zone used to cut intervals.
+        bbox:
+          type: array
+          minItems: 4
+          maxItems: 4
+          items: { type: number }
+          description: Same meaning as the `bbox` query parameter of `/heatmap`.
+        precision:
+          type: integer
+          minimum: 4
+          maximum: 7
+          default: 6
+          description: Geohash length of the heatmap section.
+        locale:
+          type: string
+          enum: [en, fr]
+          default: en
+          description: Language of the report text.
+        title:
+          type: string
+          maxLength: 120
+          description: Title on the first page. Default is generated from the district and period.
+
+    ExportJob:
+      type: object
+      required: [id, status, created_at, started_at, finished_at, expires_at, snapshot, download_url, page_count, size_bytes, error, request]
+      properties:
+        id: { type: string, format: uuid }
+        status:
+          type: string
+          enum: [queued, running, succeeded, failed, expired]
+          description: |
+            `queued` and `running` are active. `succeeded`, `failed` and
+            `expired` are final; an `expired` job no longer has a file.
+        created_at: { type: string, format: date-time }
+        started_at: { type: [string, 'null'], format: date-time }
+        finished_at: { type: [string, 'null'], format: date-time }
+        expires_at:
+          type: [string, 'null']
+          format: date-time
+          description: When the file will be removed. Null until the job has succeeded.
+        snapshot:
+          type: object
+          required: [as_of, consistent]
+          properties:
+            as_of:
+              type: [string, 'null']
+              format: date-time
+              description: The instant all sections were computed as of. Null until the job has started.
+            consistent:
+              type: [boolean, 'null']
+              description: |
+                `true` when every section was computed as of `as_of`. `false`
+                when the analytics endpoints could not pin the snapshot and the
+                sections differ in `data_as_of`. Null until the job has finished.
+        download_url:
+          type: [string, 'null']
+          description: Relative URL of the PDF. Null unless the job has succeeded.
+        page_count: { type: [integer, 'null'], minimum: 1 }
+        size_bytes: { type: [integer, 'null'], minimum: 1, maximum: 20971520 }
+        error:
+          description: Set when `status` is `failed`.
+          oneOf:
+            - type: 'null'
+            - type: object
+              additionalProperties: false
+              required: [code, message]
+              properties:
+                code:
+                  type: string
+                  enum: [RENDER_FAILED, UPSTREAM_UNAVAILABLE, EXPORT_TOO_LARGE]
+                message: { type: string }
+        request:
+          $ref: '#/components/schemas/ExportRequest'
