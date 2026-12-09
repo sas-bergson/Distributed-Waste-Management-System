@@ -1,0 +1,366 @@
+name: CI Pipeline
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+jobs:
+  sanity-and-secrets:
+    name: Sanity and Secrets Gate
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Reject committed sensitive files
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          while IFS= read -r -d '' path; do
+            case "$path" in
+              .env.example|*/.env.example)
+                continue
+                ;;
+              .env|*/.env|.env.*|*/.env.*|*.pem|*.key|secrets/*|*/secrets/*)
+                echo "::error file=$path::Sensitive file must not be committed."
+                exit 1
+                ;;
+            esac
+          done < <(git ls-files -z)
+
+      - name: Set up Python for YAML validation
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Validate YAML syntax
+        shell: bash
+        run: |
+          set -euo pipefail
+          python -m pip install --disable-pip-version-check "PyYAML==6.0.2"
+          python - <<'PY'
+          from pathlib import Path
+          import yaml
+
+          excluded = {".git", "node_modules", ".venv", "venv"}
+          yaml_files = [
+              path
+              for path in Path(".").rglob("*")
+              if path.is_file()
+              and path.suffix.lower() in {".yaml", ".yml"}
+              and not excluded.intersection(path.parts)
+          ]
+
+          for path in yaml_files:
+              with path.open(encoding="utf-8") as stream:
+                  yaml.compose(stream)
+              print(f"Valid YAML: {path}")
+
+          print(f"Validated {len(yaml_files)} YAML file(s).")
+          PY
+
+  python-project-discovery:
+    name: Discover Python Projects
+    runs-on: ubuntu-latest
+    outputs:
+      projects: ${{ steps.discover.outputs.projects }}
+      has_services: ${{ steps.discover.outputs.has_services }}
+      root_python_files: ${{ steps.discover.outputs.root_python_files }}
+      standalone_tests: ${{ steps.discover.outputs.standalone_tests }}
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Discover service projects and standalone tests
+        id: discover
+        shell: bash
+        run: |
+          python - <<'PY' >> "$GITHUB_OUTPUT"
+          import json
+          import subprocess
+
+          tracked = subprocess.check_output(
+              ["git", "ls-files", "--", "*.py", "services/*/pyproject.toml"],
+              text=True,
+          ).splitlines()
+          python_files = [path for path in tracked if path.endswith(".py")]
+          service_dirs = sorted({
+              "/".join(path.split("/")[:2])
+              for path in python_files
+              if path.startswith("services/") and len(path.split("/")) >= 3
+          })
+          manifests = {
+              path.rsplit("/", 1)[0]
+              for path in tracked
+              if path.startswith("services/") and path.endswith("/pyproject.toml")
+          }
+          missing_manifests = sorted(set(service_dirs) - manifests)
+          if missing_manifests:
+              raise SystemExit(
+                  "Python services must define their own pyproject.toml: "
+                  + ", ".join(missing_manifests)
+              )
+          projects = sorted(manifests)
+          root_python_files = [
+              path for path in python_files if not path.startswith("services/")
+          ]
+          standalone_tests = sorted(
+              path
+              for path in root_python_files
+              if path.endswith(".py")
+              and (
+                  path.rsplit("/", 1)[-1].startswith("test_")
+                  or path.rsplit("/", 1)[-1].endswith("_test.py")
+              )
+          )
+
+          matrix = projects or ["."]
+          print(f"projects={json.dumps(matrix)}")
+          print(f"has_services={str(bool(projects)).lower()}")
+          print(f"root_python_files={json.dumps(root_python_files)}")
+          print(f"standalone_tests={json.dumps(standalone_tests)}")
+          PY
+
+  python-quality-gate:
+    name: Python Quality Gate (${{ matrix.project }})
+    needs: python-project-discovery
+    if: needs.python-project-discovery.outputs.has_services == 'true'
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        project: ${{ fromJSON(needs.python-project-discovery.outputs.projects) }}
+    defaults:
+      run:
+        working-directory: ${{ matrix.project }}
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install service dependencies
+        run: |
+          python -m pip install --disable-pip-version-check \
+            -e ".[dev]" \
+            "PyYAML==6.0.2"
+
+      - name: Run Ruff lint and format checks
+        run: |
+          ruff check .
+          ruff format --check .
+
+      - name: Run strict mypy type checks
+        run: mypy --strict app
+
+      - name: Run service tests
+        run: pytest -v
+
+  standalone-python-tests:
+    name: Standalone Python Tests
+    needs: python-project-discovery
+    if: needs.python-project-discovery.outputs.standalone_tests != '[]' || needs.python-project-discovery.outputs.root_python_files != '[]'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install pinned Python quality and test tools
+        run: |
+          python -m pip install --disable-pip-version-check \
+            "ruff==0.11.13" \
+            "pytest==8.3.5" \
+            "pytest-asyncio==0.26.0" \
+            "httpx==0.28.1" \
+            "PyYAML==6.0.2"
+
+      - name: Run Ruff on standalone Python files
+        if: needs.python-project-discovery.outputs.root_python_files != '[]'
+        shell: bash
+        run: |
+          set -euo pipefail
+          mapfile -t python_files < <(
+            python -c 'import json, os; print("\n".join(json.loads(os.environ["ROOT_PYTHON_FILES"])))'
+          )
+          ruff check "${python_files[@]}"
+          ruff format --check "${python_files[@]}"
+        env:
+          ROOT_PYTHON_FILES: ${{ needs.python-project-discovery.outputs.root_python_files }}
+
+      - name: Run standalone Python tests
+        if: needs.python-project-discovery.outputs.standalone_tests != '[]'
+        shell: bash
+        run: |
+          set -euo pipefail
+          mapfile -t test_files < <(
+            python -c 'import json, os; print("\n".join(json.loads(os.environ["STANDALONE_TESTS"])))'
+          )
+          pytest -v --import-mode=importlib "${test_files[@]}"
+        env:
+          STANDALONE_TESTS: ${{ needs.python-project-discovery.outputs.standalone_tests }}
+
+  node-quality-gate:
+    name: Node and TypeScript Quality Gate
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Detect Node packages
+        id: detect-node
+        shell: bash
+        run: |
+          package_files="$(git ls-files -- '**/package.json' 'package.json')"
+          if [[ -n "$package_files" ]]; then
+            echo "has_node=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "has_node=false" >> "$GITHUB_OUTPUT"
+            echo "No tracked package.json files; skipping Node checks."
+          fi
+
+      - name: Set up pnpm
+        if: steps.detect-node.outputs.has_node == 'true'
+        uses: pnpm/action-setup@v4
+        with:
+          version: 9.15.9
+
+      - name: Set up Node.js
+        if: steps.detect-node.outputs.has_node == 'true'
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Install dependencies and run package checks
+        if: steps.detect-node.outputs.has_node == 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          mapfile -t manifests < <(git ls-files -- '**/package.json' 'package.json')
+          declare -A installed_lock_roots=()
+
+          for manifest in "${manifests[@]}"; do
+            package_dir="$(dirname "$manifest")"
+            lock_root="$package_dir"
+            while [[ "$lock_root" != "." && ! -f "$lock_root/pnpm-lock.yaml" ]]; do
+              lock_root="$(dirname "$lock_root")"
+            done
+
+            if [[ ! -f "$lock_root/pnpm-lock.yaml" ]]; then
+              echo "::error file=$manifest::No pnpm-lock.yaml found in this package or its parent directories."
+              exit 1
+            fi
+
+            if [[ -z "${installed_lock_roots[$lock_root]+x}" ]]; then
+              echo "Installing dependencies from $lock_root with the frozen lockfile..."
+              (cd "$lock_root" && pnpm install --frozen-lockfile)
+              installed_lock_roots["$lock_root"]=1
+            fi
+
+            has_script() {
+              node -e '
+                const pkg = require(require("node:path").resolve(process.argv[1]));
+                process.exit(Object.hasOwn(pkg.scripts || {}, process.argv[2]) ? 0 : 1);
+              ' "$manifest" "$1"
+            }
+
+            for script in lint format:check typecheck test; do
+              if has_script "$script"; then
+                echo "Running '$script' in $package_dir..."
+                (cd "$package_dir" && pnpm run "$script")
+              else
+                echo "Skipping '$script' in $package_dir (script is not defined)."
+              fi
+            done
+          done
+
+  compose-gate:
+    name: Docker Compose Validation Gate
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Validate Docker Compose files
+        shell: bash
+        run: |
+          set -euo pipefail
+          mapfile -d '' compose_files < <(
+            find . -type f \
+              \( -name 'compose.yaml' -o -name 'compose.yml' \
+              -o -name 'docker-compose.yaml' -o -name 'docker-compose.yml' \) \
+              ! -path './.git/*' -print0
+          )
+
+          if ((${#compose_files[@]} == 0)); then
+            echo "No Docker Compose files found; skipping Compose validation."
+            exit 0
+          fi
+
+          for file in "${compose_files[@]}"; do
+            echo "Validating $file..."
+            docker compose -f "$file" config --quiet
+          done
+
+  ci-all-green:
+    name: All CI Quality Gates Passed
+    needs:
+      - sanity-and-secrets
+      - python-project-discovery
+      - python-quality-gate
+      - standalone-python-tests
+      - node-quality-gate
+      - compose-gate
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - name: Report successful CI
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          for result in \
+            "${{ needs.sanity-and-secrets.result }}" \
+            "${{ needs.python-project-discovery.result }}" \
+            "${{ needs.node-quality-gate.result }}" \
+            "${{ needs.compose-gate.result }}"; do
+            if [[ "$result" != "success" ]]; then
+              echo "::error::A required CI gate failed or was cancelled."
+              exit 1
+            fi
+          done
+
+          for result in \
+            "${{ needs.python-quality-gate.result }}" \
+            "${{ needs.standalone-python-tests.result }}"; do
+            if [[ "$result" != "success" && "$result" != "skipped" ]]; then
+              echo "::error::A Python quality gate failed or was cancelled."
+              exit 1
+            fi
+          done
+
+          echo "All CI quality gates passed."
