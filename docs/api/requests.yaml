@@ -11,9 +11,9 @@ info:
     Authentication follows ADR-0001: the service verifies the Bearer JWT
     itself and takes `tenant_id` and `sub` only from the verified token.
 
-    Transition endpoints (assign, start, collect, cancel, reject) belong to
-    Features 31, 33 and 34 and will be added by them, reusing the CAS rules
-    described under `If-Match` below.
+    Transition endpoints belong to Features 31, 33 and 34 and reuse the CAS
+    rules described under `If-Match` below. This version adds the Feature 34
+    exception endpoints, `cancel` and `reject`.
 servers:
   - url: http://localhost:8080
     description: Local API gateway
@@ -129,6 +129,159 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
 
+  /v1/api/requests/{request_id}/cancel:
+    post:
+      tags: [requests]
+      operationId: cancelRequest
+      summary: Cancel a request
+      description: |
+        Moves the request to `CANCELLED`, a terminal state. Allowed from
+        `REQUESTED`, `ASSIGNED` and — as an emergency only — `IN_PROGRESS`
+        (ADR-0004). The owner of a `REQUESTED` request may cancel it; an
+        `operator` or `admin` of the same tenant may cancel any active state.
+        A request in another tenant is reported as `404`, never `403`, so its
+        existence is not revealed.
+      parameters:
+        - $ref: '#/components/parameters/RequestId'
+        - $ref: '#/components/parameters/IfMatch'
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CancelRequest' }
+      responses:
+        '200':
+          description: '`CANCELLED`. The version is incremented and returned in `ETag`.'
+          headers:
+            ETag:
+              $ref: '#/components/headers/ETag'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SpfRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403':
+          description: |
+            `FORBIDDEN`: the caller is neither the request owner nor an
+            `operator`/`admin` of the tenant, or a citizen tries to cancel a
+            request that is no longer `REQUESTED`.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+              example: { code: FORBIDDEN, message: Only an operator may cancel an assigned request., request_id: 01HVXL7Q2M3N4P5R6S7T8V9W0X }
+        '404':
+          description: '`REQUEST_NOT_FOUND` in the caller''s tenant.'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '409':
+          description: |
+            `INVALID_TRANSITION`: the request is `COLLECTED`, `REJECTED` or
+            `CANCELLED`. `REQUEST_STATE_CONFLICT`: another writer won the CAS.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+              examples:
+                invalidTransition:
+                  value: { code: INVALID_TRANSITION, message: A request cannot move from COLLECTED to CANCELLED., request_id: 01HVXL7Q2M3N4P5R6S7T8V9W0X }
+                stateConflict:
+                  value:
+                    code: REQUEST_STATE_CONFLICT
+                    message: Request 5b1f0c2e-8a4d-4c55-9d43-2f0e7d6b1a90 was changed by someone else. It is now ASSIGNED.
+                    request_id: 01HVXL7Q2M3N4P5R6S7T8V9W0X
+                    current: { state: ASSIGNED, version: 3 }
+        '422':
+          description: |
+            `VALIDATION_ERROR`: malformed body, unknown reason code, or a
+            malformed `If-Match`. `EMERGENCY_REQUIRED`: cancelling an
+            `IN_PROGRESS` request without `emergency: true`.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+              examples:
+                validationError:
+                  value: { code: VALIDATION_ERROR, message: reason_code must be one of the documented values., request_id: 01HVXL7Q2M3N4P5R6S7T8V9W0X }
+                emergencyRequired:
+                  value: { code: EMERGENCY_REQUIRED, message: Cancelling a request in progress requires emergency=true., request_id: 01HVXL7Q2M3N4P5R6S7T8V9W0X }
+        '428':
+          description: '`PRECONDITION_REQUIRED`: `If-Match` is missing.'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+              example: { code: PRECONDITION_REQUIRED, message: If-Match is required for state transitions., request_id: 01HVXL7Q2M3N4P5R6S7T8V9W0X }
+
+  /v1/api/requests/{request_id}/reject:
+    post:
+      tags: [requests]
+      operationId: rejectRequest
+      summary: Reject a request
+      description: |
+        Moves the request to `REJECTED`, a terminal state. Allowed only from
+        `REQUESTED` or `ASSIGNED` (ADR-0004). A reason code is mandatory so the
+        requester can see why the SPF declined. Reserved to the SPF side, i.e.
+        the `operator` or `admin` role of the tenant.
+      parameters:
+        - $ref: '#/components/parameters/RequestId'
+        - $ref: '#/components/parameters/IfMatch'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/RejectRequest' }
+      responses:
+        '200':
+          description: '`REJECTED`. The version is incremented and returned in `ETag`.'
+          headers:
+            ETag:
+              $ref: '#/components/headers/ETag'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SpfRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403':
+          description: '`FORBIDDEN`: only an `operator` or `admin` of the tenant may reject.'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '404':
+          description: '`REQUEST_NOT_FOUND` in the caller''s tenant.'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '409':
+          description: |
+            `INVALID_TRANSITION`: the request is `IN_PROGRESS`, `COLLECTED`,
+            `REJECTED` or `CANCELLED`. `REQUEST_STATE_CONFLICT`: another
+            writer won the CAS.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+              examples:
+                invalidTransition:
+                  value: { code: INVALID_TRANSITION, message: A request cannot move from IN_PROGRESS to REJECTED., request_id: 01HVXL7Q2M3N4P5R6S7T8V9W0X }
+                stateConflict:
+                  value:
+                    code: REQUEST_STATE_CONFLICT
+                    message: Request 5b1f0c2e-8a4d-4c55-9d43-2f0e7d6b1a90 was changed by someone else. It is now CANCELLED.
+                    request_id: 01HVXL7Q2M3N4P5R6S7T8V9W0X
+                    current: { state: CANCELLED, version: 4 }
+        '422':
+          description: |
+            `REASON_REQUIRED`: `reason_code` is missing or empty.
+            `VALIDATION_ERROR`: unknown reason code or malformed `If-Match`.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+              examples:
+                reasonRequired:
+                  value: { code: REASON_REQUIRED, message: reason_code is required to reject a request., request_id: 01HVXL7Q2M3N4P5R6S7T8V9W0X }
+                validationError:
+                  value: { code: VALIDATION_ERROR, message: reason_code must be one of the documented values., request_id: 01HVXL7Q2M3N4P5R6S7T8V9W0X }
+        '428':
+          description: '`PRECONDITION_REQUIRED`: `If-Match` is missing.'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+
   /healthz:
     get:
       tags: [health]
@@ -239,6 +392,46 @@ components:
         created_at: { type: string, format: date-time }
         updated_at: { type: string, format: date-time }
 
+    CancelReason:
+      type: string
+      description: |
+        Why the requester cancels. `OTHER` must be explained in `note`.
+        `EMERGENCY` is only meaningful with `emergency: true`.
+      enum: [NO_LONGER_NEEDED, DUPLICATE_REQUEST, WRONG_LOCATION, EMERGENCY, OTHER]
+
+    CancelRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        reason_code:
+          $ref: '#/components/schemas/CancelReason'
+        note:
+          type: string
+          maxLength: 500
+        emergency:
+          type: boolean
+          default: false
+          description: |
+            Required to cancel a request in `IN_PROGRESS`. This is the
+            "emergency only" rule of ADR-0004; without it the call fails with
+            `422 EMERGENCY_REQUIRED`.
+
+    RejectReason:
+      type: string
+      description: Why the SPF declines the request. `OTHER` must be explained in `note`.
+      enum: [SPF_UNAVAILABLE, CAPACITY_EXCEEDED, LOCATION_INACCESSIBLE, DUPLICATE_REQUEST, OTHER]
+
+    RejectRequest:
+      type: object
+      additionalProperties: false
+      required: [reason_code]
+      properties:
+        reason_code:
+          $ref: '#/components/schemas/RejectReason'
+        note:
+          type: string
+          maxLength: 500
+
     Error:
       type: object
       description: Standard DWMS error envelope.
@@ -258,6 +451,8 @@ components:
             - PRECONDITION_REQUIRED
             - REQUEST_STATE_CONFLICT
             - INVALID_TRANSITION
+            - REASON_REQUIRED
+            - EMERGENCY_REQUIRED
             - LOCATIONS_UNAVAILABLE
         message: { type: string }
         request_id: { type: string, description: Correlation id for logs. }
