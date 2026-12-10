@@ -40,6 +40,34 @@ class InvalidTransitionError(RequestServiceError):
     code = "INVALID_TRANSITION"
 
 
+class ForbiddenActionError(RequestServiceError):
+    """The caller's role, or their relationship to the request, forbids the action."""
+
+    status_code = 403
+    code = "FORBIDDEN"
+
+
+class ReasonRequiredError(RequestServiceError):
+    """A rejection must say why; ADR-0004 makes the reason mandatory."""
+
+    status_code = 422
+    code = "REASON_REQUIRED"
+
+
+class EmergencyRequiredError(RequestServiceError):
+    """Cancelling a request in progress is an emergency-only transition."""
+
+    status_code = 422
+    code = "EMERGENCY_REQUIRED"
+
+
+class InvalidReasonError(RequestServiceError):
+    """The reason code is not one of the documented values."""
+
+    status_code = 422
+    code = "VALIDATION_ERROR"
+
+
 class RequestStateConflictError(RequestServiceError):
     """The request changed since the caller read it (CAS lost)."""
 
