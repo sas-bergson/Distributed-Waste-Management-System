@@ -1,0 +1,143 @@
+openapi: 3.1.0
+info:
+  title: DWMS Location Reporting Service — Staleness (Feature 23)
+  version: 0.2.0
+  summary: How a waste report's "stale" state is exposed by the locations service (Objective 1, Feature 23).
+  description: |
+    A waste report is **stale** when it has had no update for longer than the TTL
+    (default 7 days, README palette spec). The map (Feature 25 palette, Feature 29)
+    greys stale reports out, because an old "overflow" colour must not be trusted forever.
+
+    **This file only describes what Feature 23 adds** to the Waste Report API in
+    `docs/api/locations.yaml` (Feature 18). It does not redefine `/reports`.
+
+    ### Approach: computed on read (no stored flag, no scheduled job, no new column)
+    ```
+    is_stale = status IN (open, collection_requested)
+               AND now() - updated_at > STALENESS_TTL_DAYS
+    ```
+    - Nothing is written to the database, so no migration is needed and the flag is
+      never out of date.
+    - `updated_at` is set by the database clock and bumped on every change, so a fresh
+      update makes a report fresh again.
+    - `collected` and `invalid` reports are finished, so they are never stale.
+    - The TTL is one global setting, read from the environment variable
+      `STALENESS_TTL_DAYS` (default `7`), in the same way as the other service settings.
+
+    ### Open questions (to be settled in the team Discussion)
+    1. Should staleness use `updated_at` (any change) or `observed_at` (when the waste was seen)?
+       This draft uses `updated_at`.
+    2. Is a computed flag acceptable for Feature 23, which the catalogue lists as a
+       scheduled job?
+    3. Should the TTL be per district (`tenant_id`) instead of global?
+
+    **Owner:** Feature 23 / IMP. **Depends on:** Feature 18 (`waste_reports` table),
+    Feature 21 (schema).
+  license:
+    name: MIT
+    identifier: MIT
+
+servers:
+  - url: http://localhost:8001
+    description: Location Reporting Service, local development
+
+tags:
+  - name: reports
+    description: Waste-location reports
+  - name: staleness
+    description: Staleness settings
+
+security:
+  - bearerAuth: []
+
+paths:
+  /reports:
+    get:
+      tags: [reports]
+      summary: Extra filter on the report list (adds `stale` to listReports)
+      description: |
+        Adds one query parameter, `stale`, to `GET /reports` from `locations.yaml`.
+        Every report returned by `/reports` and `/reports/{report_id}` also carries the
+        read-only `is_stale` field (see `ReportStaleness`).
+      operationId: listReportsStale
+      parameters:
+        - name: stale
+          in: query
+          required: false
+          description: "`true` = only stale reports, `false` = only fresh reports. Omitted = both."
+          schema:
+            type: boolean
+      responses:
+        "200":
+          description: Reports matching the filter, each with `is_stale`.
+          content:
+            application/json:
+              schema:
+                type: object
+                description: Same page object as `ReportPage` in `locations.yaml`.
+                additionalProperties: true
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+
+  /staleness/config:
+    get:
+      tags: [staleness]
+      summary: Current staleness settings
+      description: Returns the TTL in use, so clients and the map can show it in the legend.
+      operationId: getStalenessConfig
+      responses:
+        "200":
+          description: Current TTL.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/StalenessConfig"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+
+  responses:
+    Unauthorized:
+      description: Missing, invalid or expired access token.
+      content:
+        application/problem+json:
+          schema:
+            type: object
+            properties:
+              type:
+                type: string
+              title:
+                type: string
+              status:
+                type: integer
+
+  schemas:
+    ReportStaleness:
+      type: object
+      description: |
+        Field added to every `Report` object (`locations.yaml`).
+        Computed on read, never stored.
+      required: [is_stale]
+      properties:
+        is_stale:
+          type: boolean
+          readOnly: true
+          description: |
+            `true` when the report is open or has a collection requested and `updated_at`
+            is older than the TTL. Always `false` for `collected` and `invalid` reports.
+
+    StalenessConfig:
+      type: object
+      required: [ttl_days]
+      properties:
+        ttl_days:
+          type: integer
+          minimum: 1
+          default: 7
+          description: Days without an update before a report becomes stale (`STALENESS_TTL_DAYS`).
