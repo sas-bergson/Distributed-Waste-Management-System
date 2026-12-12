@@ -34,7 +34,7 @@ Within the stack set by CONTRIBUTING.md; exact versions are pinned in `pyproject
 | `summary`, `timeseries` and `areas` endpoints | Done |
 | Token and role checks | Done; role names are a setting until #197 settles them |
 | Poller's own login (`service` role) | Waits for #250; an `admin` token is used meanwhile |
-| Compose block | `compose-service.yaml`, asked to be added to the root file by Feature 1 (#97, #145) |
+| Compose block | `analytics` and `analytics-db` are in Feature 1's #97; `analytics-poller` and `AUTH_JWKS_URL` asked for there (`compose-service.yaml`) |
 | Run against a live PostgreSQL and the real Feature 18 | Not yet: see "Checks" |
 
 ## Endpoints
@@ -124,9 +124,11 @@ LOCATIONS_TOKEN=<admin token> .venv/Scripts/python -m app.poller
 AUTH_PUBLIC_KEY="$(cat public.pem)" .venv/Scripts/uvicorn app.main:app --port 8006
 ```
 
-In Docker Compose both containers are built from this folder's `Dockerfile`: `analytics` (API,
-port `8006`; 8000–8005 are used by other services) and `analytics-poller`. The block to add to
-the root `docker-compose.yml` is [`compose-service.yaml`](compose-service.yaml).
+In Docker Compose both containers run the image built from this folder's `Dockerfile`:
+`analytics` (API, internal port `8006`) and `analytics-poller` (migrations, then polling). They use
+their own PostGIS container, `analytics-db`, in the layout of Feature 1's root
+`docker-compose.yml` (#97). [`compose-service.yaml`](compose-service.yaml) holds both blocks:
+`analytics` as in #97 plus `AUTH_JWKS_URL`, and `analytics-poller`, which #97 does not have yet.
 
 ## Configuration
 
