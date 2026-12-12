@@ -1,0 +1,52 @@
+[project]
+name = "dwms-analytics"
+version = "0.3.0"
+description = "DWMS analytics service: waste-volume analytics (Objective 3, Feature 45)"
+requires-python = ">=3.11"
+dependencies = [
+    "fastapi==0.115.12",
+    "uvicorn[standard]==0.34.2",
+    "pydantic==2.11.4",
+    "pydantic-settings==2.9.1",
+    "SQLAlchemy==2.0.41",
+    "psycopg[binary]==3.2.9",
+    "GeoAlchemy2==0.17.1",
+    "alembic==1.15.2",
+    "PyJWT[crypto]==2.10.1",
+    "httpx==0.28.1",
+    "tzdata==2025.2",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest==8.3.5",
+    "openapi-schema-validator==0.9.0",
+    "PyYAML==6.0.4",
+    "ruff==0.11.8",
+    "mypy==1.15.0",
+]
+
+[build-system]
+requires = ["setuptools>=75"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+include = ["app*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "SIM"]
+
+[tool.mypy]
+strict = true
+plugins = ["pydantic.mypy"]
+
+[[tool.mypy.overrides]]
+module = ["geoalchemy2.*", "yaml"]
+ignore_missing_imports = true

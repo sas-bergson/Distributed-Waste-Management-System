@@ -1,0 +1,53 @@
+# Compose blocks for the analytics service (Feature 45), in the layout of the root
+# docker-compose.yml of Feature 1 (PR #97, feat/chore/compose-scaffold): one PostGIS
+# container per service, network `dwms`, internal ports only, `application` profile.
+# PR #97 already has `analytics` and `analytics-db`; this file adds what the service
+# needs on top: the `analytics-poller` block and AUTH_JWKS_URL.
+services:
+  # API: stateless and read-only, so it can run several replicas behind the gateway.
+  analytics:
+    image: ${ANALYTICS_IMAGE:-dwms/analytics:local}
+    profiles: [application]
+    environment:
+      ENVIRONMENT: ${ENVIRONMENT:-development}
+      LOG_LEVEL: ${LOG_LEVEL:-debug}
+      PORT: "8006"
+      # The service switches any postgresql+... URL to its psycopg driver.
+      DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-dwms}:${POSTGRES_PASSWORD:-change-me-local-dev-only}@${ANALYTICS_POSTGRES_HOST:-analytics-db}:5432/${POSTGRES_DB:-dwms}
+      ANALYTICS_DB_SCHEMA: ${ANALYTICS_DB_SCHEMA:-analytics}
+      # Token keys of Feature 12 (PR #98); without them every endpoint answers 503.
+      AUTH_JWKS_URL: ${AUTH_JWKS_URL:-http://gateway:8080/.well-known/jwks.json}
+    depends_on:
+      analytics-db:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8006/healthz')"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+      start_period: 15s
+    networks: [dwms]
+    restart: unless-stopped
+
+  # Poller: exactly one instance. It applies the migrations, then reads Feature 18's
+  # GET /reports?updated_since=... every 30 s into the read model (Discussion #196).
+  analytics-poller:
+    image: ${ANALYTICS_IMAGE:-dwms/analytics:local}
+    profiles: [application]
+    command: ["sh", "-c", "alembic upgrade head && exec python -m app.poller"]
+    environment:
+      ENVIRONMENT: ${ENVIRONMENT:-development}
+      LOG_LEVEL: ${LOG_LEVEL:-debug}
+      DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-dwms}:${POSTGRES_PASSWORD:-change-me-local-dev-only}@${ANALYTICS_POSTGRES_HOST:-analytics-db}:5432/${POSTGRES_DB:-dwms}
+      ANALYTICS_DB_SCHEMA: ${ANALYTICS_DB_SCHEMA:-analytics}
+      LOCATIONS_SERVICE_URL: http://locations:8001
+      # Until a service login exists (#250): a Feature 12 token with role admin.
+      LOCATIONS_TOKEN: ${ANALYTICS_LOCATIONS_TOKEN:-}
+    depends_on:
+      analytics-db:
+        condition: service_healthy
+    # It serves no HTTP; its lag is visible on the API's /healthz.
+    healthcheck:
+      disable: true
+    networks: [dwms]
+    restart: unless-stopped
