@@ -1,0 +1,292 @@
+openapi: 3.1.0
+info:
+  title: DWMS shared tenant-guard contract (Feature 17)
+  version: 0.1.0
+  summary: The tenant-isolation rules and shared components every DWMS service spec must reference.
+  description: |
+    Contract for **Feature 17 — Tenant isolation proof** (`feat/obj3/tenant-guard`, Objective 3).
+
+    This file defines no endpoints. It is the *shared kernel* of the Tenancy context
+    (Class 02, context map: "Tenancy → All: Shared Kernel, `tenant_id` header"): the headers,
+    errors and rules that the gateway and every service (locations, map, requests, realtime,
+    notifications) use in the same way. Service specs reference these components instead of
+    redefining them, for example:
+
+    ```yaml
+    parameters:
+      - $ref: './common/tenant-guard.yaml#/components/parameters/TrustedTenantId'
+    responses:
+      '403':
+        $ref: './common/tenant-guard.yaml#/components/responses/TenantForbidden'
+    ```
+
+    ## Isolation rules
+
+    | Rule | Who | Requirement |
+    |---|---|---|
+    | G1 | gateway | Remove any client-sent `X-Tenant-Id` and `X-User-Id` before routing. A client can never choose its own tenant or identity. |
+    | G2 | gateway | After validating the access token (401 if missing or invalid), set `X-Tenant-Id` = token `tenant_id` claim, `X-User-Id` = token `sub` claim, and `X-Request-Id` (new ULID if absent). |
+    | G3 | every service | Re-validate the access token. The token's `tenant_id` is the only source of truth; if `X-Tenant-Id` is present and differs from it, reject with `403 tenant_mismatch` and log a security event. |
+    | G4 | every service | Scope every read and every write by the caller's `tenant_id`, including list, search, bounding-box, count, export and bulk operations. |
+    | G5 | every service | Cross-tenant access is allowed only for the `admin` role, and only through one explicit check in code — never because a tenant value is missing or empty. |
+    | G6 | every service | Shared state is keyed by tenant: cache keys, idempotency keys, rate-limit buckets, realtime channels and event payloads all include `tenant_id`. |
+    | G7 | every service | A response never contains another tenant's data — not in bodies, error messages, headers or pagination cursors. |
+
+    ## Wrong-tenant responses (403 or 404)
+
+    - **The target is a resource of another tenant** (e.g. `GET /v1/api/locations/{id}` for a report of
+      another district): answer **404 `not_found`**, with exactly the same body as for an id that
+      does not exist. A different status would confirm that the resource exists (G7). This matches
+      the locations service (PR #95).
+    - **The target tenant is named in the request** (e.g. `GET /v1/api/tenants/{tenant_id}`, membership
+      endpoints): answer **403 `tenant_forbidden`**.
+    - **The caller's own tenant is suspended**: answer **403 `tenant_suspended`**.
+
+    ## Open decisions (owned by other features — not fixed here)
+
+    1. `tenant_id` format: slug (ADR-0001 example) or UUID (PRs #117, #174) — **Feature 15**.
+       This contract treats it as an opaque string so it works with either.
+    2. Final role names — **Features 12 and 16**. This contract relies only on the `admin` role.
+    3. The isolation ADR ("Tenancy as a shared kernel") — **Feature 17 DOC** (`docs/obj3/tenancy-adr`).
+
+    ## Proof in CI
+
+    The tests in `x-isolation-cases` below are the proof required by the catalogue: they are
+    written by Feature 17 TEST (`test/obj3/tenant-leak`), run on every pull request against two
+    seeded tenants, and must all pass before a PR can merge.
+  license:
+    name: See repository LICENSE
+  x-objective: 3
+  x-feature: 17
+  x-branch: feat/obj3/tenant-guard
+  x-depends-on: [12, 15]
+
+paths: {}
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: |
+        RS256 access token issued by the gateway (ADR-0001). Claims used by the tenant guard:
+        `sub`, `role`, `tenant_id`, plus `iss`, `aud` and `exp` for validation.
+
+  parameters:
+    TrustedTenantId:
+      name: X-Tenant-Id
+      in: header
+      required: false
+      description: |
+        **Set by the gateway only (rule G1/G2).** Equal to the access token's `tenant_id` claim.
+        Any value sent by a client is removed at the gateway. Services treat the token as the
+        source of truth and reject a mismatch (rule G3).
+      schema:
+        $ref: '#/components/schemas/TenantId'
+    TrustedUserId:
+      name: X-User-Id
+      in: header
+      required: false
+      description: |
+        **Set by the gateway only.** Equal to the access token's `sub` claim. Any value sent by a
+        client is removed at the gateway.
+      schema:
+        type: string
+        minLength: 1
+        maxLength: 128
+    RequestId:
+      name: X-Request-Id
+      in: header
+      required: false
+      description: Correlation id. The gateway generates a ULID when absent; informational only, never used for access decisions.
+      schema:
+        type: string
+        maxLength: 64
+
+  headers:
+    RequestId:
+      description: The request's correlation id, echoed on every response.
+      schema:
+        type: string
+
+  schemas:
+    TenantId:
+      type: string
+      description: |
+        Identifier of a tenant (municipality or district). Opaque to this contract; its exact
+        format is decided by Feature 15. Never chosen by the client.
+      minLength: 1
+      maxLength: 128
+      examples:
+        - district-douala-01
+
+    TenantGuardErrorCode:
+      type: string
+      description: Error codes produced by the tenant guard.
+      enum:
+        - unauthorized
+        - tenant_forbidden
+        - tenant_suspended
+        - tenant_mismatch
+        - not_found
+
+    ErrorEnvelope:
+      type: object
+      description: DWMS error envelope (Class 02, gateway responsibility 5).
+      additionalProperties: false
+      required: [error]
+      properties:
+        error:
+          type: object
+          additionalProperties: false
+          required: [code, message, request_id]
+          properties:
+            code:
+              type: string
+              description: Stable, machine-readable code (snake_case).
+              examples:
+                - tenant_forbidden
+            message:
+              type: string
+              description: Human-readable text. Never names or describes another tenant's data (rule G7).
+            request_id:
+              type: string
+              description: The request's `X-Request-Id`.
+
+  responses:
+    Unauthorized:
+      description: Missing, expired or invalid access token, or a token without `sub` / `role` / `tenant_id`. `code` is `unauthorized`.
+      headers:
+        WWW-Authenticate:
+          schema:
+            type: string
+            examples:
+              - Bearer
+        X-Request-Id:
+          $ref: '#/components/headers/RequestId'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorEnvelope'
+          example:
+            error:
+              code: unauthorized
+              message: A valid access token is required.
+              request_id: 01HVXL7Q3M2K9T5R8B1C4D6E0F
+
+    TenantForbidden:
+      description: |
+        Authenticated, but the request names a tenant other than the caller's
+        (and the caller is not `admin`). `code` is `tenant_forbidden`.
+      headers:
+        X-Request-Id:
+          $ref: '#/components/headers/RequestId'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorEnvelope'
+          example:
+            error:
+              code: tenant_forbidden
+              message: You do not have access to this tenant.
+              request_id: 01HVXL7Q3M2K9T5R8B1C4D6E0F
+
+    TenantSuspended:
+      description: The caller's own tenant is suspended. `code` is `tenant_suspended`.
+      headers:
+        X-Request-Id:
+          $ref: '#/components/headers/RequestId'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorEnvelope'
+          example:
+            error:
+              code: tenant_suspended
+              message: This tenant is suspended.
+              request_id: 01HVXL7Q3M2K9T5R8B1C4D6E0F
+
+    TenantMismatch:
+      description: |
+        The request carries an `X-Tenant-Id` that differs from the access token's `tenant_id`
+        (it bypassed the gateway or the gateway failed to strip it). `code` is `tenant_mismatch`.
+      headers:
+        X-Request-Id:
+          $ref: '#/components/headers/RequestId'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorEnvelope'
+          example:
+            error:
+              code: tenant_mismatch
+              message: Tenant header does not match the access token.
+              request_id: 01HVXL7Q3M2K9T5R8B1C4D6E0F
+
+    NotFoundOrOtherTenant:
+      description: |
+        The resource does not exist **or belongs to another tenant** — the two cases are
+        indistinguishable by design (rule G7). `code` is `not_found`.
+      headers:
+        X-Request-Id:
+          $ref: '#/components/headers/RequestId'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorEnvelope'
+          example:
+            error:
+              code: not_found
+              message: Resource not found.
+              request_id: 01HVXL7Q3M2K9T5R8B1C4D6E0F
+
+x-isolation-cases:
+  description: |
+    Minimum cases the CI isolation suite must cover. Seed: tenants A and B, one user and one
+    resource of each kind per tenant, plus one `admin`. Every case runs through the gateway.
+  cases:
+    - id: T1
+      attack: A's token reads one of B's resources by id
+      expect: 404 not_found, same body as a non-existent id
+      rule: G4, G7
+    - id: T2
+      attack: A's token lists or searches over an area or filter that covers B's resources
+      expect: 200 with only A's resources
+      rule: G4
+    - id: T3
+      attack: A's token updates or deletes one of B's resources
+      expect: 404 not_found, and B's resource unchanged
+      rule: G4
+    - id: T4
+      attack: A's token sent with `X-Tenant-Id` set to B
+      expect: handled as A; the service receives `X-Tenant-Id` equal to A
+      rule: G1, G2
+    - id: T5
+      attack: A request sent directly to a service (bypassing the gateway) with A's token and `X-Tenant-Id` set to B
+      expect: 403 tenant_mismatch
+      rule: G3
+    - id: T6
+      attack: No token, expired token, or token signed with another key
+      expect: 401 unauthorized
+      rule: G2, G3
+    - id: T7
+      attack: A requests a cached response (e.g. map viewport) right after B filled the cache for the same parameters
+      expect: only A's data
+      rule: G6
+    - id: T8
+      attack: A reuses an idempotency key already used by B
+      expect: A's request is processed for A; B's stored response is never returned
+      rule: G6
+    - id: T9
+      attack: A subscribes to B's realtime channel
+      expect: subscription refused
+      rule: G6
+    - id: T10
+      attack: admin reads A's and B's resources
+      expect: both allowed (the only cross-tenant exception)
+      rule: G5
+    - id: T11
+      attack: A user of a suspended tenant calls any endpoint
+      expect: 403 tenant_suspended
+      rule: G2
