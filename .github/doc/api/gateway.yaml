@@ -1,0 +1,397 @@
+openapi: 3.1.0
+info:
+  title: DWMS Gateway - RBAC & Membership (Feature 16)
+  version: 0.1.0
+  contact:
+    name: Ian Seun (IMP, feat/obj3/rbac)
+  description: |
+    Role-based access control and tenant membership, served by the PS gateway.
+    Feature 16, branch `feat/obj3/rbac`. Depends on Feature 12 (JWT login & refresh).
+
+    Conventions (from CS 4122, Classes 2 and 3):
+    - Public paths are `/v1/api/...`; the spec is the contract, so the code conforms to it.
+    - The gateway validates the JWT and injects `X-User-Id` and `X-Tenant-Id`.
+      Clients must never send these headers; they are stripped at the edge.
+    - Every response carries `X-Request-Id`. Every error uses the uniform
+      envelope `{"error": {"code", "message", "request_id"}}`.
+    - Status codes: 201 + `Location` on create, 204 with no body on delete,
+      400 malformed, 401 not authenticated, 403 authenticated but not allowed
+      (including wrong tenant), 404 not found, 409 state conflict,
+      422 valid shape but invalid value, 429 rate limited (with `Retry-After`).
+    - POST create is not idempotent: it accepts an `Idempotency-Key` header
+      so a retry after a dropped response does not create a duplicate.
+
+    Authorization rules:
+    - List and read memberships: any member of the tenant.
+    - Add, change, or remove members: `admin` of that tenant.
+    - A member may remove themselves.
+    - A tenant must always keep at least one `admin`.
+servers:
+  - url: /v1/api
+    description: Public path behind the gateway
+tags:
+  - name: Roles
+  - name: Memberships
+security:
+  - bearerAuth: []
+
+paths:
+  /roles:
+    get:
+      tags: [Roles]
+      operationId: listRoles
+      summary: List roles and the permissions each grants
+      description: Safe and idempotent. Any authenticated user may call it.
+      responses:
+        "200":
+          description: All roles known to the system.
+          headers:
+            X-Request-Id: { $ref: "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items: { $ref: "#/components/schemas/RoleDefinition" }
+              example:
+                items:
+                  - role: admin
+                    description: Manages members and settings for the tenant.
+                    permissions: ["members:read", "members:write"]
+                  - role: operator
+                    description: Manages SPF requests for the tenant.
+                    permissions: ["members:read", "requests:write"]
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+
+  /me/memberships:
+    get:
+      tags: [Memberships]
+      operationId: listMyMemberships
+      summary: List the tenants the caller belongs to, with their role in each
+      description: Safe and idempotent. Returns only the caller's own memberships.
+      responses:
+        "200":
+          description: The caller's memberships.
+          headers:
+            X-Request-Id: { $ref: "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items: { $ref: "#/components/schemas/Membership" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+
+  /tenants/{tenantId}/members:
+    parameters:
+      - $ref: "#/components/parameters/TenantId"
+    get:
+      tags: [Memberships]
+      operationId: listMembers
+      summary: List members of a tenant
+      description: Safe and idempotent. Caller must be a member of the tenant.
+      parameters:
+        - name: role
+          in: query
+          description: Filter by role.
+          schema: { $ref: "#/components/schemas/Role" }
+        - $ref: "#/components/parameters/Limit"
+        - $ref: "#/components/parameters/Cursor"
+      responses:
+        "200":
+          description: A page of memberships.
+          headers:
+            X-Request-Id: { $ref: "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items: { $ref: "#/components/schemas/Membership" }
+                  next_cursor:
+                    type: [string, "null"]
+                    description: Pass as `cursor` for the next page; null when done.
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+    post:
+      tags: [Memberships]
+      operationId: addMember
+      summary: Add a user to a tenant with a role
+      description: |
+        Caller must be an `admin` of the tenant. Not idempotent by default:
+        send `Idempotency-Key` to make retries safe. Replaying the same key
+        returns the original 201 response instead of creating a second row.
+        A duplicate add without a key returns 409.
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/MembershipCreate" }
+            example:
+              user_id: 3f2b8c1e-5d4a-4e7b-9a10-2c6d8e9f0a11
+              role: operator
+      responses:
+        "201":
+          description: Membership created.
+          headers:
+            Location:
+              description: URL of the new membership.
+              required: true
+              schema: { type: string }
+              example: /v1/api/tenants/9b1d.../members/3f2b8c1e-5d4a-4e7b-9a10-2c6d8e9f0a11
+            X-Request-Id: { $ref: "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Membership" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/Unprocessable" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+
+  /tenants/{tenantId}/members/{userId}:
+    parameters:
+      - $ref: "#/components/parameters/TenantId"
+      - $ref: "#/components/parameters/UserId"
+    get:
+      tags: [Memberships]
+      operationId: getMember
+      summary: Get one membership
+      description: Safe and idempotent. Caller must be a member of the tenant.
+      responses:
+        "200":
+          description: The membership.
+          headers:
+            X-Request-Id: { $ref: "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Membership" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+    patch:
+      tags: [Memberships]
+      operationId: updateMemberRole
+      summary: Change a member's role
+      description: |
+        Set-a-field update, so it is idempotent: setting the same role twice
+        leaves the same state. Caller must be an `admin`. Demoting the last
+        `admin` returns 409.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/MembershipUpdate" }
+            example: { role: admin }
+      responses:
+        "200":
+          description: Updated membership.
+          headers:
+            X-Request-Id: { $ref: "#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Membership" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/Unprocessable" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+    delete:
+      tags: [Memberships]
+      operationId: removeMember
+      summary: Remove a member from a tenant
+      description: |
+        Idempotent. Caller must be an `admin`, or the member removing
+        themselves. Removing the last `admin` returns 409.
+      responses:
+        "204":
+          description: Membership removed. No body.
+          headers:
+            X-Request-Id: { $ref: "#/components/headers/XRequestId" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: Access token from the Feature 12 login endpoint.
+
+  headers:
+    XRequestId:
+      description: Correlation ID for this request, also echoed in error bodies.
+      schema: { type: string }
+    RetryAfter:
+      description: Seconds to wait before retrying.
+      schema: { type: integer, minimum: 0 }
+
+  parameters:
+    TenantId:
+      name: tenantId
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+    UserId:
+      name: userId
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: false
+      description: Unique key (for example a ULID) that makes a POST safely retryable.
+      schema: { type: string, minLength: 8, maxLength: 128 }
+    Limit:
+      name: limit
+      in: query
+      schema: { type: integer, minimum: 1, maximum: 100, default: 25 }
+    Cursor:
+      name: cursor
+      in: query
+      schema: { type: string }
+
+  schemas:
+    Role:
+      type: string
+      description: Confirm this list against the agreed DWMS role names before merge.
+      enum: [admin, operator, field_agent, reporter, citizen]
+
+    Permission:
+      type: string
+      description: Permission identifier in `resource:action` form.
+      examples: ["members:write"]
+
+    RoleDefinition:
+      type: object
+      required: [role, description, permissions]
+      properties:
+        role: { $ref: "#/components/schemas/Role" }
+        description: { type: string }
+        permissions:
+          type: array
+          items: { $ref: "#/components/schemas/Permission" }
+
+    Membership:
+      type: object
+      required: [tenant_id, user_id, role, created_at]
+      properties:
+        tenant_id: { type: string, format: uuid }
+        user_id: { type: string, format: uuid }
+        role: { $ref: "#/components/schemas/Role" }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+
+    MembershipCreate:
+      type: object
+      required: [user_id, role]
+      additionalProperties: false
+      properties:
+        user_id: { type: string, format: uuid }
+        role: { $ref: "#/components/schemas/Role" }
+
+    MembershipUpdate:
+      type: object
+      required: [role]
+      additionalProperties: false
+      properties:
+        role: { $ref: "#/components/schemas/Role" }
+
+    ErrorEnvelope:
+      type: object
+      description: Uniform error shape produced by the gateway for every service.
+      required: [error]
+      properties:
+        error:
+          type: object
+          required: [code, message, request_id]
+          properties:
+            code: { type: string, description: Stable machine-readable code. }
+            message: { type: string, description: Human-readable; never a stack trace. }
+            request_id: { type: string }
+
+  responses:
+    BadRequest:
+      description: Malformed request (JSON parse error, missing required header).
+      headers:
+        X-Request-Id: { $ref: "#/components/headers/XRequestId" }
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/ErrorEnvelope" }
+          example: { error: { code: bad_request, message: Request body is not valid JSON., request_id: 01HVXL } }
+    Unauthorized:
+      description: No JWT, or it is expired or invalid. The client must re-authenticate.
+      headers:
+        X-Request-Id: { $ref: "#/components/headers/XRequestId" }
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/ErrorEnvelope" }
+          example: { error: { code: unauthorized, message: Access token expired., request_id: 01HVXL } }
+    Forbidden:
+      description: Authenticated but not allowed (insufficient role, or wrong tenant).
+      headers:
+        X-Request-Id: { $ref: "#/components/headers/XRequestId" }
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/ErrorEnvelope" }
+          example: { error: { code: forbidden, message: Requires the admin role in this tenant., request_id: 01HVXL } }
+    NotFound:
+      description: The membership or user does not exist.
+      headers:
+        X-Request-Id: { $ref: "#/components/headers/XRequestId" }
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/ErrorEnvelope" }
+          example: { error: { code: not_found, message: Membership not found., request_id: 01HVXL } }
+    Conflict:
+      description: |
+        The current state prevents this: the user is already a member, or the
+        change would leave the tenant with no `admin`. The client should re-read.
+      headers:
+        X-Request-Id: { $ref: "#/components/headers/XRequestId" }
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/ErrorEnvelope" }
+          example: { error: { code: last_admin, message: A tenant must keep at least one admin., request_id: 01HVXL } }
+    Unprocessable:
+      description: Valid JSON, but a value is not allowed (for example an unknown role). The client must fix the input.
+      headers:
+        X-Request-Id: { $ref: "#/components/headers/XRequestId" }
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/ErrorEnvelope" }
+          example: { error: { code: invalid_role, message: "role must be one of admin, operator, field_agent, reporter, citizen.", request_id: 01HVXL } }
+    TooManyRequests:
+      description: Per-tenant rate limit exceeded. Retry after the indicated delay.
+      headers:
+        Retry-After: { $ref: "#/components/headers/RetryAfter" }
+        X-Request-Id: { $ref: "#/components/headers/XRequestId" }
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/ErrorEnvelope" }
+          example: { error: { code: rate_limited, message: Too many requests., request_id: 01HVXL } }
