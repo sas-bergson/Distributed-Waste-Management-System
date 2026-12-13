@@ -88,8 +88,17 @@ class CachePolicyTests(unittest.TestCase):
             if rule["name"] != "hashed-assets":
                 self.assertNotIn("immutable", rule["cache_control"], rule["name"])
 
-    def test_no_rule_uses_private_or_no_store_on_public_static_files(self):
-        for rule in self.policy["rules"]:
+    def test_api_responses_are_private_and_never_stored(self):
+    api_rule = next(
+        rule for rule in self.policy["rules"]
+        if rule["name"] == "api-no-store"
+    )
+    self.assertEqual(api_rule["paths"], ["/v1/api/*"])
+    self.assertEqual(api_rule["cache_control"], "private, no-store")
+
+def test_public_static_files_use_public_cache_control(self):
+    for rule in self.policy["rules"]:
+        if rule["name"] != "api-no-store":
             self.assertTrue(rule["cache_control"].startswith("public"), rule["name"])
 
     def test_unlisted_paths_get_no_cache_control_so_cdn_default_applies(self):
