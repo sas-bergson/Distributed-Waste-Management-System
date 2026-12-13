@@ -1,0 +1,47 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 820 360" width="820" height="360" role="img" aria-labelledby="t d">
+  <title id="t">DWMS Viewport Bounding-Box Filtering</title>
+  <desc id="d">Shows GET /v1/viewport returning only PostGIS waste points inside min_lon, min_lat to max_lon, max_lat with the two-dimension DWMS palette legend.</desc>
+  <rect width="820" height="360" rx="8" fill="#FAFAFA" stroke="#D6D3CD" stroke-width="1.5"/>
+  <text x="20" y="30" font-family="Segoe UI, Arial, sans-serif" font-size="15.5" font-weight="700" fill="#1A1A1A">How GET /v1/viewport Loads Only the Visible Map Area (SRID 4326)</text>
+  <rect x="20" y="46" width="510" height="294" rx="6" fill="#F2F0EB" stroke="#BDB8AE" stroke-width="1.5"/>
+  <text x="32" y="68" font-family="Segoe UI, Arial, sans-serif" font-size="11.5" font-weight="600" fill="#5F5B52">Spatial Read Model (PostGIS GiST index skips points outside screen)</text>
+  <rect x="58" y="106" width="304" height="196" rx="4" fill="#FFFFFF" fill-opacity="0.62" stroke="#1565C0" stroke-width="2.2" stroke-dasharray="7,4"/>
+  <rect x="68" y="114" width="204" height="20" rx="3" fill="#1565C0"/>
+  <text x="75" y="128" font-family="Segoe UI, Arial, sans-serif" font-size="11" font-weight="700" fill="#FFFFFF">Visible Viewport (Returned)</text>
+  <circle cx="58" cy="302" r="4.5" fill="#1565C0"/>
+  <text x="50" y="322" font-family="Consolas, monospace" font-size="10.5" font-weight="600" fill="#0D47A1">(min_lon=0.0, min_lat=0.0)</text>
+  <circle cx="362" cy="106" r="4.5" fill="#1565C0"/>
+  <text x="228" y="96" font-family="Consolas, monospace" font-size="10.5" font-weight="600" fill="#0D47A1">(max_lon=0.1, max_lat=0.1)</text>
+  <line x1="82" y1="268" x2="168" y2="244" stroke="#1B5E20" stroke-width="3.2" stroke-linecap="round"/>
+  <circle cx="124" cy="256" r="7.5" fill="#F9A825" stroke="#1A1A1A" stroke-width="1.6"/>
+  <text x="86" y="284" font-family="Segoe UI, Arial, sans-serif" font-size="10.5" font-weight="600" fill="#1A1A1A">[0.02, 0.02] low / good</text>
+  <line x1="168" y1="212" x2="264" y2="192" stroke="#C86A00" stroke-width="3.2" stroke-dasharray="7,4" stroke-linecap="round"/>
+  <circle cx="216" cy="202" r="9.5" fill="#C62828" stroke="#FFFFFF" stroke-width="1.6"/>
+  <text x="166" y="228" font-family="Segoe UI, Arial, sans-serif" font-size="10.5" font-weight="600" fill="#1A1A1A">[0.05, 0.05] high / degraded</text>
+  <line x1="242" y1="158" x2="342" y2="142" stroke="#B71C1C" stroke-width="3.2" stroke-linecap="round"/>
+  <line x1="262" y1="149" x2="270" y2="161" stroke="#B71C1C" stroke-width="1.8"/>
+  <line x1="292" y1="144" x2="300" y2="156" stroke="#B71C1C" stroke-width="1.8"/>
+  <line x1="322" y1="139" x2="330" y2="151" stroke="#B71C1C" stroke-width="1.8"/>
+  <circle cx="294" cy="150" r="11" fill="#6A1B9A" stroke="#FFFFFF" stroke-width="1.8"/>
+  <text x="218" y="176" font-family="Segoe UI, Arial, sans-serif" font-size="10.5" font-weight="600" fill="#1A1A1A">[0.08, 0.08] overflow / impassable</text>
+  <g opacity="0.52">
+    <line x1="398" y1="176" x2="494" y2="158" stroke="#6D4C41" stroke-width="3.2" stroke-dasharray="2,5" stroke-linecap="round"/>
+    <circle cx="446" cy="167" r="8.5" fill="#EF6C00" stroke="#1A1A1A" stroke-width="1.5"/>
+  </g>
+  <text x="386" y="196" font-family="Segoe UI, Arial, sans-serif" font-size="10.5" font-weight="600" fill="#555555">[1.00, 1.00] Excluded</text>
+  <rect x="546" y="46" width="254" height="294" rx="6" fill="#FFFFFF" stroke="#D6D3CD" stroke-width="1.5"/>
+  <text x="560" y="70" font-family="Segoe UI, Arial, sans-serif" font-size="12.5" font-weight="700" fill="#1A1A1A">DWMS Palette Legend (v2.0.0)</text>
+  <text x="560" y="90" font-family="Segoe UI, Arial, sans-serif" font-size="11" font-weight="700" fill="#333333">A. Waste Amount (Fill + Size)</text>
+  <circle cx="570" cy="107" r="5" fill="#2E7D32"/><text x="585" y="111" font-family="Segoe UI, Arial, sans-serif" font-size="10.5" fill="#1A1A1A">empty (Clear, 0-10%)</text>
+  <circle cx="570" cy="126" r="6" fill="#F9A825" stroke="#1A1A1A" stroke-width="1"/><text x="585" y="130" font-family="Segoe UI, Arial, sans-serif" font-size="10.5" fill="#1A1A1A">low (11-40%)</text>
+  <circle cx="570" cy="146" r="7" fill="#EF6C00" stroke="#1A1A1A" stroke-width="1"/><text x="585" y="150" font-family="Segoe UI, Arial, sans-serif" font-size="10.5" fill="#1A1A1A">moderate (41-70%)</text>
+  <circle cx="570" cy="167" r="8" fill="#C62828"/><text x="585" y="171" font-family="Segoe UI, Arial, sans-serif" font-size="10.5" fill="#1A1A1A">high (71-90%)</text>
+  <circle cx="570" cy="190" r="9" fill="#6A1B9A"/><text x="585" y="194" font-family="Segoe UI, Arial, sans-serif" font-size="10.5" fill="#1A1A1A">overflow (&gt;90%)</text>
+  <circle cx="570" cy="212" r="6.5" fill="#9E9E9E" fill-opacity="0.5" stroke="#424242" stroke-width="1"/><text x="585" y="216" font-family="Segoe UI, Arial, sans-serif" font-size="10.5" fill="#1A1A1A">unknown / stale (&gt;7 days)</text>
+  <line x1="560" y1="230" x2="784" y2="230" stroke="#E6E4DF"/>
+  <text x="560" y="248" font-family="Segoe UI, Arial, sans-serif" font-size="11" font-weight="700" fill="#333333">B. Road Condition (Line Style)</text>
+  <line x1="560" y1="264" x2="594" y2="264" stroke="#1B5E20" stroke-width="3"/><text x="604" y="268" font-family="Segoe UI, Arial, sans-serif" font-size="10.5" fill="#1A1A1A">good (solid)</text>
+  <line x1="560" y1="283" x2="594" y2="283" stroke="#C86A00" stroke-width="3" stroke-dasharray="6,4"/><text x="604" y="287" font-family="Segoe UI, Arial, sans-serif" font-size="10.5" fill="#1A1A1A">degraded (dashed)</text>
+  <line x1="560" y1="302" x2="594" y2="302" stroke="#6D4C41" stroke-width="3" stroke-dasharray="2,5" stroke-linecap="round"/><text x="604" y="306" font-family="Segoe UI, Arial, sans-serif" font-size="10.5" fill="#1A1A1A">unpaved (dotted)</text>
+  <line x1="560" y1="321" x2="594" y2="321" stroke="#B71C1C" stroke-width="3"/><line x1="568" y1="316" x2="574" y2="326" stroke="#B71C1C" stroke-width="1.6"/><line x1="582" y1="316" x2="588" y2="326" stroke="#B71C1C" stroke-width="1.6"/><text x="604" y="325" font-family="Segoe UI, Arial, sans-serif" font-size="10.5" fill="#1A1A1A">impassable (cross-hatch)</text>
+</svg>
