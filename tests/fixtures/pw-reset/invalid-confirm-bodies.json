@@ -1,0 +1,16 @@
+{
+  "description": "Bodies POST /api/v1/auth/password-reset/confirm must reject with 400 (spec: token 32-128 chars, newPassword 8-128 chars, both required, additionalProperties: false). <VALID_TOKEN> is replaced at run time by a real, unexpired token, to prove a rejected body does not consume it.",
+  "cases": [
+    { "name": "empty object", "body": {} },
+    { "name": "token missing", "body": { "newPassword": "N3w-Passw0rd-2026" } },
+    { "name": "newPassword missing", "body": { "token": "<VALID_TOKEN>" } },
+    { "name": "token 31 chars (below minLength 32)", "body": { "token": "0123456789abcdef0123456789abcde", "newPassword": "N3w-Passw0rd-2026" } },
+    { "name": "token 129 chars (above maxLength 128)", "body": { "token": "<129_CHARS>", "newPassword": "N3w-Passw0rd-2026" } },
+    { "name": "newPassword 7 chars (below minLength 8)", "body": { "token": "<VALID_TOKEN>", "newPassword": "Sh0rt-7" } },
+    { "name": "newPassword 129 chars (above maxLength 128)", "body": { "token": "<VALID_TOKEN>", "newPassword": "<129_CHARS>" } },
+    { "name": "token is a number", "body": { "token": 12345678901234567890123456789012, "newPassword": "N3w-Passw0rd-2026" } },
+    { "name": "newPassword is null", "body": { "token": "<VALID_TOKEN>", "newPassword": null } },
+    { "name": "unknown extra property", "body": { "token": "<VALID_TOKEN>", "newPassword": "N3w-Passw0rd-2026", "email": "citizen@example.test" } },
+    { "name": "snake_case field name instead of newPassword", "body": { "token": "<VALID_TOKEN>", "new_password": "N3w-Passw0rd-2026" } }
+  ]
+}

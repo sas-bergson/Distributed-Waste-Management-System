@@ -1,0 +1,7 @@
+extends: ["spectral:oas"]
+rules:
+  # Every operation must say what it does and be addressable by clients.
+  operation-operationId: error
+  operation-description: error
+  # Every error response must document its body so clients can parse it.
+  oas3-valid-media-example: error

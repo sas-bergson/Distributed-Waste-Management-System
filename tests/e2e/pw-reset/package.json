@@ -1,0 +1,23 @@
+{
+  "name": "@dwms/e2e-pw-reset",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Feature 13/TEST: end-to-end, contract and failure-path tests for the password reset flow",
+  "scripts": {
+    "test": "vitest run --config vitest.offline.config.ts",
+    "test:e2e": "vitest run --config vitest.e2e.config.ts",
+    "typecheck": "tsc --noEmit",
+    "spec:lint": "npx --yes @stoplight/spectral-cli@6 lint ../../../docs/api/gateway-password-reset.yaml --ruleset .spectral.yaml"
+  },
+  "devDependencies": {
+    "@types/node": "^24.19.4",
+    "@types/pg": "^8.23.1",
+    "ajv": "^8.20.0",
+    "ajv-formats": "^3.0.1",
+    "pg": "^8.23.1",
+    "typescript": "^5.9.3",
+    "vitest": "^5.1.2",
+    "yaml": "^2.9.1"
+  }
+}

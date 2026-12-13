@@ -1,0 +1,61 @@
+{
+  "description": "Bodies POST /api/v1/auth/password-reset/request must reject with 400 (spec: missing required fields, invalid email format, additionalProperties: false, maxLength 254). The over-long email is built in code because JSON cannot express it readably.",
+  "cases": [
+    {
+      "name": "empty object",
+      "body": {}
+    },
+    {
+      "name": "email is an empty string",
+      "body": {
+        "email": ""
+      }
+    },
+    {
+      "name": "email has no @",
+      "body": {
+        "email": "not-an-email"
+      }
+    },
+    {
+      "name": "email has no domain",
+      "body": {
+        "email": "citizen@"
+      }
+    },
+    {
+      "name": "email is a number",
+      "body": {
+        "email": 237
+      }
+    },
+    {
+      "name": "email is null",
+      "body": {
+        "email": null
+      }
+    },
+    {
+      "name": "unknown extra property",
+      "body": {
+        "email": "citizen@example.test",
+        "role": "admin"
+      }
+    },
+    {
+      "name": "body is a JSON array",
+      "body": [
+        {
+          "email": "citizen@example.test"
+        }
+      ]
+    }
+  ],
+  "rawCases": [
+    {
+      "name": "malformed JSON",
+      "rawBody": "{\"email\": ",
+      "contentType": "application/json"
+    }
+  ]
+}
