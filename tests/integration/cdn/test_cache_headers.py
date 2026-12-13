@@ -78,14 +78,15 @@ class CachePolicyTests(unittest.TestCase):
             self.assertIn("max-age=0", value)
             self.assertIn("must-revalidate", value)
 
-        def test_only_hashed_assets_are_immutable(self):
+    def test_hashed_assets_are_immutable_for_one_year(self):
+        (value,) = self.cache_control_for("/assets/index-3f2a9c1b.js")
+        self.assertIn("immutable", value)
+        self.assertIn("max-age=31536000", value)
+
+    def test_only_hashed_assets_are_immutable(self):
         for rule in self.policy["rules"]:
             if rule["name"] != "hashed-assets":
-                self.assertNotIn(
-                    "immutable",
-                    rule["cache_control"],
-                    rule["name"]
-                )
+                self.assertNotIn("immutable", rule["cache_control"], rule["name"])
 
     def test_api_responses_are_private_and_never_stored(self):
         api_rule = next(
