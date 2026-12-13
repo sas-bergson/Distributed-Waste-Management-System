@@ -1,0 +1,115 @@
+openapi: 3.0.3
+info:
+  title: DWMS Gateway — Citizen Authentication & JWKS API
+  version: 1.0.0
+  description: RS256 JWT authentication, refresh token rotation, logout revocation, and public JWKS discovery (Feature 12, aligned with ADR-0001).
+servers:
+  - url: http://localhost:8080
+    description: Local Gateway service (Docker Compose standard port)
+paths:
+  /api/v1/auth/login:
+    post:
+      summary: Authenticate citizen and issue RS256 token pair
+      operationId: loginCitizen
+      tags: [Authentication]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, password]
+              properties:
+                email: {type: string, format: email, example: citizen@dwms.local}
+                password: {type: string, format: password, example: StrongPass123!}
+      responses:
+        "200":
+          description: Access and refresh tokens issued
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/TokenPairResponse"}
+        "401":
+          description: Invalid credentials
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/ErrorResponse"}
+  /api/v1/auth/refresh:
+    post:
+      summary: Rotate refresh token and issue a new RS256 access token
+      operationId: refreshTokens
+      tags: [Authentication]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [refreshToken]
+              properties:
+                refreshToken: {type: string}
+      responses:
+        "200":
+          description: Rotated token pair returned
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/TokenPairResponse"}
+        "401":
+          description: Expired, invalid, or already-rotated refresh token
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/ErrorResponse"}
+  /api/v1/auth/logout:
+    post:
+      summary: Revoke active refresh token session
+      operationId: logoutCitizen
+      tags: [Authentication]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [refreshToken]
+              properties:
+                refreshToken: {type: string}
+      responses:
+        "204": {description: Session revoked successfully}
+        "401": {description: Invalid refresh token}
+  /.well-known/jwks.json:
+    get:
+      summary: Retrieve public RSA keys (JWKS) for downstream token verification
+      operationId: getJwks
+      tags: [JWKS Discovery]
+      responses:
+        "200":
+          description: JSON Web Key Set containing active RS256 public keys
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  keys:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        kty: {type: string, example: RSA}
+                        alg: {type: string, example: RS256}
+                        use: {type: string, example: sig}
+                        kid: {type: string, example: dwms-auth-key-1}
+                        n: {type: string}
+                        e: {type: string, example: AQAB}
+components:
+  schemas:
+    TokenPairResponse:
+      type: object
+      properties:
+        accessToken: {type: string}
+        refreshToken: {type: string}
+        tokenType: {type: string, example: Bearer}
+        expiresIn: {type: integer, example: 900}
+    ErrorResponse:
+      type: object
+      properties:
+        error: {type: string, example: INVALID_CREDENTIALS}
+        message: {type: string, example: Invalid email or password}
