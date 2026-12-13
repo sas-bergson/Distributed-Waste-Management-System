@@ -10,7 +10,8 @@
   X-Frame-Options: DENY
   Referrer-Policy: strict-origin-when-cross-origin
   Permissions-Policy: geolocation=(self), camera=(self), microphone=()
-
+/v1/api/*
+  Cache-Control: private, no-store
 /
   Cache-Control: public, max-age=0, must-revalidate
 
