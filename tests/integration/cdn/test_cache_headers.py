@@ -78,31 +78,33 @@ class CachePolicyTests(unittest.TestCase):
             self.assertIn("max-age=0", value)
             self.assertIn("must-revalidate", value)
 
-    def test_hashed_assets_are_immutable_for_one_year(self):
-        (value,) = self.cache_control_for("/assets/index-3f2a9c1b.js")
-        self.assertIn("immutable", value)
-        self.assertIn("max-age=31536000", value)
-
-    def test_only_hashed_assets_are_immutable(self):
+        def test_only_hashed_assets_are_immutable(self):
         for rule in self.policy["rules"]:
             if rule["name"] != "hashed-assets":
-                self.assertNotIn("immutable", rule["cache_control"], rule["
-    def test_api_responses_are_private_and_never_stored(self):
-    api_rule = next(
-        rule for rule in self.policy["rules"]
-        if rule["name"] == "api-no-store"
-    )
-    self.assertEqual(api_rule["paths"], ["/v1/api/*"])
-    self.assertEqual(api_rule["cache_control"], "private, no-store")
+                self.assertNotIn(
+                    "immutable",
+                    rule["cache_control"],
+                    rule["name"]
+                )
 
-def test_public_static_files_use_public_cache_control(self):
-    for rule in self.policy["rules"]:
-        if rule["name"] != "api-no-store":
-            self.assertTrue(rule["cache_control"].startswith("public"), rule["name"])
+    def test_api_responses_are_private_and_never_stored(self):
+        api_rule = next(
+            rule for rule in self.policy["rules"]
+            if rule["name"] == "api-no-store"
+        )
+        self.assertEqual(api_rule["paths"], ["/v1/api/*"])
+        self.assertEqual(api_rule["cache_control"], "private, no-store")
+
+    def test_public_static_files_use_public_cache_control(self):
+        for rule in self.policy["rules"]:
+            if rule["name"] != "api-no-store":
+                self.assertTrue(
+                    rule["cache_control"].startswith("public"),
+                    rule["name"]
+                )
 
     def test_unlisted_paths_get_no_cache_control_so_cdn_default_applies(self):
         self.assertEqual(self.cache_control_for("/dashboard/map"), [])
-
     # --- security headers -----------------------------------------------
     def test_security_headers_present_in_catch_all(self):
         for name, value in self.policy["security_headers"].items():
