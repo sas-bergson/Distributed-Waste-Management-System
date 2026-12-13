@@ -1,0 +1,5 @@
+# Docs build dependencies
+mkdocs==1.6.1
+mkdocs-material==9.5.49
+# Renders OpenAPI files from docs/api/ inside a page.
+mkdocs-swagger-ui-tag==0.8.1
