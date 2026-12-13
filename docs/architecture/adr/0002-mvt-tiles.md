@@ -82,10 +82,10 @@ MVT addresses all three: quantised protobuf per tile, tiles fetchable independen
 | **D6** | Two layers: `waste`, `roads` | Matches the two dimensions the palette encodes and the two dashboard filters | Yes (additive) |
 | **D7** | Tiles carry **semantic attributes** (`amount_bucket`, `road_condition`, `stale`), never colours | Palette changes stay in `palette.json` and do not invalidate tiles | No — this is the point of D7 |
 | **D8** | Tenant is resolved **server-side from the token** and applied as a SQL predicate; it is never a request parameter and never leaves the service | Client-supplied tenancy is a data-leak vector (Feature 17) | No |
-| **D9** | Empty tiles return **204 No Content**; tiles carry a strong `ETag` and `Cache-Control: public, max-age=60, stale-while-revalidate=300` | 204 is cheap and unambiguous; ETag turns pan/zoom revisits into 304s | Yes |
-| **D10** | The CDN (Feature 7) is **not** assumed to forward `If-None-Match`/`If-Match`; tile paths are served with `Cache-Control: private, no-transform` and `Vary: Cookie` until Feature 7 confirms pass-through, and ETag/304 handling stays at the gateway | Correctness of conditional requests outweighs CDN cache hits; a CDN that strips validators would silently break 304s | Yes — flip to public caching once pass-through is verified |
+| **D9** | Empty tiles return **204 No Content**; every tile response carries a strong `ETag` and the single cache policy of D10 (`Cache-Control: private, max-age=60, stale-while-revalidate=300, no-transform` and `Vary: Authorization`) | 204 is cheap and unambiguous; ETag turns pan/zoom revisits into 304s | Yes |
+| **D10** | The CDN (Feature 7) is **not** assumed to forward `If-None-Match`/`If-Match`; tile paths are served with `Cache-Control: private, max-age=60, stale-while-revalidate=300, no-transform` and `Vary: Authorization` until Feature 7 confirms pass-through, and ETag/304 handling stays at the gateway | Correctness of conditional requests outweighs CDN cache hits; a CDN that strips validators would silently break 304s | Yes — flip to public caching once pass-through is verified |
 | **D11** | Empty tiles stay **204 No Content** (per D9); MapLibre is expected to treat 204 as an empty tile, and Feature 40 must verify this against the pinned MapLibre version before release, falling back to `200` with a zero-feature tile only on a measured failure | 204 is in the contract and saves bandwidth; the fallback keeps the endpoint working if the client rejects 204 | Yes |
-| **D12** | Empty tiles get a **short** cache lifetime (`max-age=60`, matching D9) rather than no cache or a long one | A long cache leaves a stale "nothing here" view after a report arrives; no cache wastes the repeat requests an empty area generates | Yes |
+| **D12** | Empty tiles get a **short** cache lifetime (`max-age=60`, inside the private policy of D10) rather than no cache or a long one | A long cache leaves a stale "nothing here" view after a report arrives; no cache wastes the repeat requests an empty area generates | Yes |
 | **D13** | The validator is a **per-tile content hash** of the serialised tile bytes, measured in T11; if hashing exceeds the 200 rps budget, switch to a derived `data-version + (z,x,y)` ETag | Content hash is correct-by-construction and cheap to reason about; the derived form is the documented fallback, not the default | Yes |
 | **D14** | Dashboard defaults to **zoom 12** and stores geometry detail through **z14** (overzoom above), as already implied by D5 | z12 is the operations-dashboard city view; z14 is the finest level that still pays for itself in storage and query cost | Yes, but changes the ETag scheme (see D4) |
 
@@ -203,6 +203,8 @@ flowchart TD
 | `429` | rate limit exceeded at the gateway | `application/problem+json` | `Retry-After` |
 | `503` | database unavailable | `application/problem+json` | `Retry-After` |
 
+All three success rows carry the same cache policy: `Cache-Control: private, max-age=60, stale-while-revalidate=300, no-transform` and `Vary: Authorization` (D10). A tile is built for one tenant, so `private` is required and `public` must never appear until Feature 7 proves tenant-aware caching.
+
 Status codes are the contract: the tester asserts them literally (§7), and a change to any of them is reviewable on this page alone.
 
 ### 5.3 Layer and attribute schema
@@ -257,10 +259,11 @@ HTTP/1.1 200 OK
 Content-Type: application/vnd.mapbox-vector-tile
 Content-Encoding: gzip
 ETag: "t14-8531-6123-v42"
-Cache-Control: public, max-age=60, stale-while-revalidate=300
+Cache-Control: private, max-age=60, stale-while-revalidate=300, no-transform
+Vary: Authorization
 ```
 
-The `ETag` shown is illustrative; §6 step 6 fixes its shape. Decoded, the tile contains the layers and attributes of §5.3 and nothing else.
+The `ETag` shown is illustrative; §6 step 6 fixes its shape. An empty-tile validator also covers the tenant and the requested layers, so two tenants never share one. Decoded, the tile contains the layers and attributes of §5.3 and nothing else.
 
 ---
 
@@ -355,7 +358,7 @@ head -1 /tmp/tile.headers
 
 ### Step 6 — Add caching and validators
 
-Set `ETag` from a stable function of the tile contents (content hash, or tile coordinates plus a data version counter), and emit `Cache-Control` per D9. Honour `If-None-Match`.
+Set `ETag` from a stable function of the tile contents (content hash, or tile coordinates plus a data version counter), and emit `Cache-Control: private, max-age=60, stale-while-revalidate=300, no-transform` with `Vary: Authorization` per D10. The validator for an empty tile includes the tenant and the normalised layer selection. Honour `If-None-Match`.
 
 ```bash
 ETAG=$(grep -i '^etag:' /tmp/tile.headers | cut -d' ' -f2- | tr -d '\r')
@@ -433,7 +436,7 @@ Failure interpretations worth recording, because they recur:
 - [ ] `GET /tiles/{z}/{x}/{y}.mvt` implemented with the response table of §5.2
 - [ ] Both layers and every attribute of §5.3 present and named exactly as specified
 - [ ] No colour value, tenant identifier or extra attribute in the payload
-- [ ] `ETag` and `Cache-Control` emitted; `304` served on a matching validator
+- [ ] `ETag`, the private `Cache-Control` policy and `Vary: Authorization` emitted; `304` served on a matching validator
 - [ ] Tenant predicate inside the SQL; `EXPLAIN` shows the GiST index in use
 - [ ] `Dockerfile`, `GET /healthz`, Compose block with pinned tags
 - [ ] Test suite `test/obj2/tile-e2e` covering T01–T12 and green
@@ -497,9 +500,9 @@ resolution and the remaining dependency noted.
 
 | # | Original question | Resolution | Dependency still open |
 |---|---|---|---|
-| D10 | Does the CDN forward `If-None-Match` unchanged? | Assume it does **not**; keep validators at the gateway and `private, no-transform` until Feature 7 confirms pass-through (D10) | Feature 7 (CDN) owner confirms pass-through; if yes, flip to public caching |
+| D10 | Does the CDN forward `If-None-Match` unchanged? | Assume it does **not**; keep validators at the gateway and serve `private, max-age=60, stale-while-revalidate=300, no-transform` with `Vary: Authorization` until Feature 7 confirms pass-through (D10) | Feature 7 (CDN) owner confirms pass-through; if yes, flip to public caching |
 | D11 | Is `204` acceptable to the pinned MapLibre? | Keep 204 as canonical (D11); Feature 40 verifies against the pinned version, fallback to empty `200` only on a measured failure | Feature 40 integration test |
-| D12 | Should empty tiles be cached, and for how long? | Short `max-age=60` (D12) | None — implementer applies D9 + D12 together |
+| D12 | Should empty tiles be cached, and for how long? | Short `max-age=60` (D12), inside the private policy of D10 | None — implementer applies D10 + D12 together |
 | D13 | Content hash vs. data-version ETag at 200 rps? | Content hash by default, derived ETag as the measured fallback (D13) | T11 measurement |
 | D14 | Dashboard default zoom and z15+ detail? | Default zoom 12, stored detail through z14 (D14) | Feature 40 confirms the default view |
 
