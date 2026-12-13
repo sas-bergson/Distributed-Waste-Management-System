@@ -1,6 +1,6 @@
 # Password Reset (Feature 13)
 
-**Service:** `gateway` · **Owner (IMP):** Rostant Tchouto Wandja (`rtchoutowandja`) µ **Status:** stable
+**Service:** `gateway` · **Owner (IMP):** Rostant Tchouto Wandja (`Rostant87`) µ **Status:** stable
 
 ## Purpose
 
