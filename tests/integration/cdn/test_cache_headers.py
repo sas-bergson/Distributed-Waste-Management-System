@@ -86,8 +86,7 @@ class CachePolicyTests(unittest.TestCase):
     def test_only_hashed_assets_are_immutable(self):
         for rule in self.policy["rules"]:
             if rule["name"] != "hashed-assets":
-                self.assertNotIn("immutable", rule["cache_control"], rule["name"])
-
+                self.assertNotIn("immutable", rule["cache_control"], rule["
     def test_api_responses_are_private_and_never_stored(self):
     api_rule = next(
         rule for rule in self.policy["rules"]
