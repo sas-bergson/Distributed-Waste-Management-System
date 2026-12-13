@@ -7,7 +7,7 @@ site_description: Documentation for the DWMS cloud-native microservices platform
 repo_url: https://github.com/sas-bergson/Distributed-Waste-Management-System
 edit_uri: edit/main/docs/
 docs_dir: docs
-site_dir: _build/site
+site_dir: site
 strict: true
 
 exclude_docs: |
