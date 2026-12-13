@@ -2,7 +2,6 @@
   "version": 1,
   "description": "Single source of truth for DWMS edge caching. _headers and nginx.conf must match this file (enforced by tests/integration/cdn).",
   "rules": [
-},  
     {
   "name": "api-no-store",
   "paths": ["/v1/api/*"],
