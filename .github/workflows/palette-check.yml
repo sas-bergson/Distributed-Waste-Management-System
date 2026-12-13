@@ -19,6 +19,9 @@ on:
       - 'services/map/**'
       - '.github/workflows/palette-check.yml'
 
+permissions:
+  contents: read
+
 jobs:
   palette:
     name: Palette contrast, schema, and tests
@@ -26,6 +29,8 @@ jobs:
     steps:
       - name: Check out repository
         uses: actions/checkout@v4
+        with:
+          persist-credentials: false
 
       - name: Set up Python
         uses: actions/setup-python@v5
