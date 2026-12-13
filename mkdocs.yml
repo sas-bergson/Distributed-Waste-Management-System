@@ -1,0 +1,8 @@
+site_name: Distributed Waste Management System
+docs_dir: docs
+
+nav:
+  - Home: index.md
+  - Map:
+      - Overview: map/index.md
+      - MVT tiles: map/reference/mvt-tiles.md

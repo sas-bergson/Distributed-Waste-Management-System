@@ -1,0 +1,75 @@
+openapi: 3.0.3
+info:
+  title: DWMS Map Tiles Service
+  description: Serves tenant-authenticated Mapbox Vector Tiles for the Distributed Waste Management System.
+  version: 0.1.0
+
+servers:
+  - url: http://localhost:8000
+    description: Local development
+
+paths:
+  /v1/api/tiles/{z}/{x}/{y}.mvt:
+    get:
+      summary: Get a tenant-scoped Mapbox Vector Tile
+      description: Returns an MVT for valid z/x/y coordinates. Waste features carry the numeric fill_pct value for client-side bucketing. A valid bearer JWT with a tenant_id claim is required.
+      operationId: getMvtTile
+      tags:
+        - Tiles
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: z
+          in: path
+          required: true
+          schema:
+            type: integer
+            minimum: 0
+            maximum: 22
+          description: Zoom level
+        - name: x
+          in: path
+          required: true
+          schema:
+            type: integer
+            minimum: 0
+          description: Tile column; must be less than 2^z
+        - name: y
+          in: path
+          required: true
+          schema:
+            type: integer
+            minimum: 0
+          description: Tile row; must be less than 2^z
+      responses:
+        '200':
+          description: Successful response; private to the authorized tenant
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+              description: Private cache directive for tenant-specific content
+            Vary:
+              schema:
+                type: string
+              description: Varies by Authorization header
+          content:
+            application/vnd.mapbox-vector-tile:
+              schema:
+                type: string
+                format: binary
+        '400':
+          description: Invalid tile coordinates
+        '401':
+          description: Missing, invalid, or expired bearer token
+        '403':
+          description: Bearer token has no tenant_id claim
+        '503':
+          description: JWT secret or MVT encoder is unavailable
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
