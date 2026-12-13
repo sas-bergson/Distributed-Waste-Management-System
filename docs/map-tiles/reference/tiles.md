@@ -146,7 +146,7 @@ curl -s -D - -o tile.mvt \
   http://127.0.0.1:8087/tiles/14/8531/6123.mvt
 ```
 
-Twelve tests run against the FastAPI test client:
+Sixteen tests run against the FastAPI test client:
 
 | Test | Checks |
 |---|---|
