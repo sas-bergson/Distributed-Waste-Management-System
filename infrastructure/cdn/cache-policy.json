@@ -3,6 +3,13 @@
   "description": "Single source of truth for DWMS edge caching. _headers and nginx.conf must match this file (enforced by tests/integration/cdn).",
   "rules": [
     {
+  "name": "api-no-store",
+  "paths": ["/v1/api/*"],
+  "cache_control": "private, no-store",
+  "why": "API responses contain tenant-specific data and must never be cached by the CDN.",
+  "examples": ["/v1/api/dashboard"]
+},
+    {
       "name": "html-shell",
       "paths": ["/", "/index.html"],
       "cache_control": "public, max-age=0, must-revalidate",
