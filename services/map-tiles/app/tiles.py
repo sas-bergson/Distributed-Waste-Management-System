@@ -58,6 +58,11 @@ def tile_bounds(z, x, y):
 
 
 def _point_px(lon, lat, west, south, east, north):
+    """Project lon/lat onto the tile's 4096 grid.
+
+    Coordinates are deliberately not clamped: a feature kept by the 64-pixel
+    buffer sits outside [0, EXTENT], and clamping would pin it to the tile edge.
+    """
     if east == west:
         px = 0
     else:
@@ -66,15 +71,21 @@ def _point_px(lon, lat, west, south, east, north):
         py = 0
     else:
         py = (north - lat) / (north - south) * EXTENT
-    px = max(0, min(EXTENT - 1, int(round(px))))
-    py = max(0, min(EXTENT - 1, int(round(py))))
-    return px, py
+    return int(round(px)), int(round(py))
 
 
-def _in_bounds(lon, lat, west, south, east, north, margin=0.05):
-    mlon = (east - west) * margin
-    mlat = (north - south) * margin
-    return (west - mlon <= lon <= east + mlon) and (south - mlat <= lat <= north + mlat)
+def buffer_degrees(z, x, y):
+    """The 64-pixel tile buffer (D4) converted to map degrees for this tile."""
+    west, south, east, north = tile_bounds(z, x, y)
+    return (east - west) * BUFFER / EXTENT, (north - south) * BUFFER / EXTENT
+
+
+def _in_bounds(lon, lat, west, south, east, north, buffer=BUFFER):
+    pad_lon = (east - west) * buffer / EXTENT
+    pad_lat = (north - south) * buffer / EXTENT
+    return (west - pad_lon <= lon <= east + pad_lon) and (
+        south - pad_lat <= lat <= north + pad_lat
+    )
 
 
 def _bbox_intersect(a, b):
@@ -83,6 +94,7 @@ def _bbox_intersect(a, b):
 
 def build_tile(store, tenant_id, z, x, y, layers):
     west, south, east, north = tile_bounds(z, x, y)
+    pad_lon, pad_lat = buffer_degrees(z, x, y)
     waste_features = []
     road_features = []
 
@@ -109,7 +121,7 @@ def build_tile(store, tenant_id, z, x, y, layers):
             lons = [c[0] for c in r.coords]
             lats = [c[1] for c in r.coords]
             rbbox = (min(lons), min(lats), max(lons), max(lats))
-            tbbox = (west, south, east, north)
+            tbbox = (west - pad_lon, south - pad_lat, east + pad_lon, north + pad_lat)
             if not _bbox_intersect(rbbox, tbbox):
                 continue
             tcoords = []
@@ -143,8 +155,16 @@ def content_etag(tile_bytes):
     return '"%s"' % h
 
 
-def empty_etag(z, x, y):
-    h = hashlib.sha256(("empty:%d:%d:%d" % (z, x, y)).encode()).hexdigest()[:16]
+def empty_etag(z, x, y, tenant_id, layers):
+    """Validator for an empty tile, scoped to the tenant and the requested layers.
+
+    An empty tile for tenant A says nothing about tenant B, and a roads-only
+    request says nothing about a request for both layers, so both belong in the
+    hash. Reusing one validator across those cases answers 304 with the wrong
+    meaning.
+    """
+    key = "empty:%d:%d:%d:%s:%s" % (z, x, y, tenant_id, ",".join(layers))
+    h = hashlib.sha256(key.encode()).hexdigest()[:16]
     return '"%s"' % h
 
 

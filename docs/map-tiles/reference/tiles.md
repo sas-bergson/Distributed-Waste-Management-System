@@ -53,15 +53,20 @@ The service has no OpenAPI file in `docs/api/` yet, so this page has no
 
 | Status | Body | Headers |
 |---|---|---|
-| 200 | gzip-compressed MVT | `Content-Type: application/vnd.mapbox-vector-tile`, `Content-Encoding: gzip`, `ETag`, `Cache-Control: public, max-age=60, stale-while-revalidate=300`, `Vary: Cookie` |
-| 204 | empty | `ETag`, `Cache-Control` |
-| 304 | empty | `ETag`, `Cache-Control`; sent when `If-None-Match` matches |
+| 200 | gzip-compressed MVT | `Content-Type: application/vnd.mapbox-vector-tile`, `Content-Encoding: gzip`, `ETag`, `Cache-Control`, `Vary` |
+| 204 | empty | `ETag`, `Cache-Control`, `Vary` |
+| 304 | empty | `ETag`, `Cache-Control`, `Vary`; sent when `If-None-Match` matches |
 | 400 | `application/problem+json` with `type`, `title`, `status`, `detail`, `param` | none |
 | 401 | `application/problem+json` | `WWW-Authenticate: Bearer` |
 
+Every tile response carries `Cache-Control: private, max-age=60,
+stale-while-revalidate=300, no-transform` and `Vary: Authorization`. A tile is
+built for one tenant, so no shared cache may store it. The directive is private
+until the CDN (Feature 7) is shown to forward validators correctly (ADR 0002 D10).
+
 The `ETag` is a strong hash of the tile bytes, cut to 16 characters. The ETag for
-an empty tile is derived from `z`, `x`, `y` and the word `empty`, so an empty tile
-also answers 304 on a repeat request.
+an empty tile is derived from `z`, `x`, `y`, the tenant and the requested layers,
+so two tenants or two layer selections never share an empty-tile validator.
 
 ### Layer and attribute contract
 
@@ -156,20 +161,26 @@ Twelve tests run against the FastAPI test client:
 | T09 | A zoom-20 tile still contains the seeded waste point |
 | T10 | `layers=roads` returns the roads layer only |
 | health | `/healthz` answers 200 |
+| T13 | 200, 204 and 304 carry `private` cache directives, no `public`, `no-transform`, and `Vary: Authorization` |
+| T14 | The empty-tile ETag differs by tenant and by `layers`, and a foreign validator does not get a 304 |
+| T15 | The 64-pixel buffer admits a point 0.9 buffer widths outside the tile and rejects one 1.1 buffer widths outside |
+| T16 | A buffered waste point is kept and projected past `EXTENT`; a road crossing the seam is kept |
 | metrics | `/metrics` exposes `tile_request` series |
 
 ## Limits and known gaps
 
 - The store is in memory and seeded with fixed records. There is no PostGIS query,
   no `ST_AsMVT`, and no GiST index in this increment.
-- `BUFFER = 64` is declared in `app/tiles.py` but not applied. Features that touch
-  a tile edge are handled by a 5 % margin check, not by a real tile buffer.
+- The tile buffer is extent-relative (64 of 4096 grid units, about 1.56 %), applied
+to both point and road filtering. It is not a width in screen pixels, so its
+geographic size grows with the zoom level.
 - The token table is a development aid in `app/store.py`. Real authentication and
   tenant claims belong to the gateway (Feature 3).
 - No rate limit, no shared cache, and no per-tile observer beyond the two
   Prometheus series.
-- `Vary: Cookie` is set, but the service reads the bearer token only; cookies are
-  not used yet.
+- `Vary: Authorization` is set, but a shared cache that ignores `Vary` and
+  `private` would still leak tiles. Only the gateway and the CDN configuration can
+  enforce that, so Feature 7 must confirm it before caching turns public.
 - The performance test at 200 requests per second (T11) and the GiST `EXPLAIN`
   check (T12) from ADR 0002 need PostGIS and are not run here.
 - The service is not yet in `docker-compose.yml`; the Compose block belongs to the

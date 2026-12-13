@@ -27,6 +27,10 @@ app = FastAPI(title="map-tiles", version="0.1.0")
 TILE_REQUESTS = Counter("tile_requests_total", "Tile requests by status", ["status"])
 TILE_DURATION = Histogram("tile_request_duration_seconds", "Tile request duration in seconds")
 
+# Tiles are tenant-specific, so no shared cache may store them (ADR 0002 D10).
+CACHE_CONTROL = "private, max-age=60, stale-while-revalidate=300, no-transform"
+VARY = "Authorization"
+
 
 def problem(status_code, title, detail, param=None):
     body = {"type": "about:blank", "title": title, "status": status_code, "detail": detail}
@@ -48,6 +52,7 @@ def metrics():
 @app.get("/tiles/{z}/{x}/{y}.mvt")
 def get_tile(z: int, x: int, y: int, request: Request, layers: str = None):
     start = time.perf_counter()
+    cache_headers = {"Cache-Control": CACHE_CONTROL, "Vary": VARY}
     try:
         try:
             validate_tile(z, x, y)
@@ -78,19 +83,17 @@ def get_tile(z: int, x: int, y: int, request: Request, layers: str = None):
         layers_list, empty = build_tile(STORE, tenant_id, z, x, y, layer_list)
 
         if empty:
-            etag = empty_etag(z, x, y)
+            etag = empty_etag(z, x, y, tenant_id, layer_list)
             inm = request.headers.get("if-none-match")
             if inm and inm.strip() == etag:
                 TILE_REQUESTS.labels(status="304").inc()
-                return Response(status_code=304, headers={
-                    "ETag": etag,
-                    "Cache-Control": "public, max-age=60, stale-while-revalidate=300",
-                })
+                return Response(
+                    status_code=304, headers={"ETag": etag, **cache_headers}
+                )
             TILE_REQUESTS.labels(status="204").inc()
-            return Response(status_code=204, headers={
-                "Cache-Control": "public, max-age=60, stale-while-revalidate=300",
-                "ETag": etag,
-            })
+            return Response(
+                status_code=204, headers={"ETag": etag, **cache_headers}
+            )
 
         tile_bytes = encode_tile(layers_list)
         gz = gzip_bytes(tile_bytes)
@@ -99,10 +102,7 @@ def get_tile(z: int, x: int, y: int, request: Request, layers: str = None):
         inm = request.headers.get("if-none-match")
         if inm and inm.strip() == etag:
             TILE_REQUESTS.labels(status="304").inc()
-            return Response(status_code=304, headers={
-                "ETag": etag,
-                "Cache-Control": "public, max-age=60, stale-while-revalidate=300",
-            })
+            return Response(status_code=304, headers={"ETag": etag, **cache_headers})
 
         TILE_REQUESTS.labels(status="200").inc()
         return Response(
@@ -112,8 +112,7 @@ def get_tile(z: int, x: int, y: int, request: Request, layers: str = None):
             headers={
                 "Content-Encoding": "gzip",
                 "ETag": etag,
-                "Cache-Control": "public, max-age=60, stale-while-revalidate=300",
-                "Vary": "Cookie",
+                **cache_headers,
             },
         )
     finally:
