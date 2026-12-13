@@ -248,13 +248,13 @@ Road condition is encoded on a different visual channel (line pattern plus colou
 
 ### 5.5 Request and response example
 
-```
+```http
 GET /tiles/14/8531/6123.mvt HTTP/1.1
 Authorization: Bearer <token>
 Accept-Encoding: gzip
 ```
 
-```
+```http
 HTTP/1.1 200 OK
 Content-Type: application/vnd.mapbox-vector-tile
 Content-Encoding: gzip
