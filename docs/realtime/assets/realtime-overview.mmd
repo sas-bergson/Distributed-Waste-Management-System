@@ -1,0 +1,6 @@
+flowchart LR
+    Client["Dashboard or reporter app"] -->|"HTTPS and WSS"| Gateway["Gateway"]
+    Gateway --> Realtime["Realtime service"]
+    Realtime <--> Redis["Redis: tickets and event streams"]
+    Locations["Locations service"] -->|"events"| Redis
+    Requests["Requests service"] -->|"events"| Redis

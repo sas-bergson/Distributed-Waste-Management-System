@@ -1,0 +1,19 @@
+sequenceDiagram
+    participant B as Browser
+    participant G as Gateway
+    participant R as Realtime
+    participant X as Redis
+    B->>G: 1. Request a ticket with the access token
+    G->>R: 2. Forward the request
+    R->>R: 3. Verify the token with the JWKS keys
+    R->>X: 4. Store the ticket for 30 seconds
+    R-->>B: 5. Return the ticket
+    B->>G: 6. Open the WebSocket with the ticket
+    G->>R: 7. Proxy the upgrade
+    R->>X: 8. Read and delete the ticket
+    R-->>B: 9. Reply 101 Switching Protocols
+    R-->>B: 10. Send hello
+    B->>R: 11. Send subscribe
+    R-->>B: 12. Send subscribed
+    X-->>R: 13. New event in the stream
+    R-->>B: 14. Send the event message
