@@ -1,0 +1,53 @@
+openapi: 3.0.3
+info:
+  title: DWMS Map Tiles Service
+  description: Serves Mapbox Vector Tiles (MVT) for the Distributed Waste Management System
+  version: 0.1.0
+
+servers:
+  - url: http://localhost:8000
+    description: Local development
+
+paths:
+  /tiles/{z}/{x}/{y}.mvt:
+    get:
+      summary: Get a Mapbox Vector Tile
+      description: Returns a binary Mapbox Vector Tile (MVT) for the given zoom, x, and y coordinates.
+      operationId: getMvtTile
+      tags:
+        - Tiles
+      parameters:
+        - name: z
+          in: path
+          required: true
+          schema:
+            type: integer
+            minimum: 0
+            maximum: 22
+          description: Zoom level
+        - name: x
+          in: path
+          required: true
+          schema:
+            type: integer
+            minimum: 0
+          description: Tile column
+        - name: y
+          in: path
+          required: true
+          schema:
+            type: integer
+            minimum: 0
+          description: Tile row
+      responses:
+        '200':
+          description: Successful response - binary MVT tile
+          content:
+            application/vnd.mapbox-vector-tile:
+              schema:
+                type: string
+                format: binary
+        '204':
+          description: No content (empty tile)
+        '400':
+          description: Invalid tile coordinates
