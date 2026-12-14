@@ -1,0 +1,55 @@
+{
+  "meta": {
+    "lang": "fr",
+    "version": 1
+  },
+  "form": {
+    "title": "Signaler des déchets",
+    "amount_bucket": "Quantité de déchets",
+    "waste_type": "Type de déchets",
+    "description": "Description",
+    "use_my_location": "Utiliser ma position",
+    "drop_pin": "Placer un repère sur la carte",
+    "submit": "Envoyer le signalement"
+  },
+  "amount_bucket": {
+    "empty": "Vide",
+    "low": "Faible",
+    "moderate": "Moyenne",
+    "high": "Élevée",
+    "overflow": "Débordant"
+  },
+  "waste_type": {
+    "household": "Ménagers",
+    "plastic": "Plastique",
+    "organic": "Organiques",
+    "construction": "Chantier",
+    "electronic": "Électroniques",
+    "hazardous": "Dangereux",
+    "mixed": "Mélangés",
+    "other": "Autre"
+  },
+  "location_source": {
+    "gps": "GPS",
+    "manual_pin": "Repère sur la carte"
+  },
+  "errors": {
+    "VALIDATION_ERROR": "Certains champs ne sont pas valides.",
+    "UNAUTHORIZED": "Veuillez vous reconnecter.",
+    "RATE_LIMITED": "Trop de signalements. Réessayez plus tard.",
+    "UPSTREAM_UNAVAILABLE": "Le service est injoignable. Votre signalement est conservé.",
+    "INTERNAL_ERROR": "Une erreur est survenue. Réessayez.",
+    "required": "Ce champ est obligatoire.",
+    "invalid_enum": "Choisissez une valeur de la liste.",
+    "out_of_range": "Cette valeur est hors limites.",
+    "too_long": "Ce texte est trop long.",
+    "in_future": "Cette date est dans le futur.",
+    "invalid_format": "Cette valeur n'a pas le bon format."
+  },
+  "sync": {
+    "offline": "Vous êtes hors ligne",
+    "queued": "En attente d'envoi",
+    "syncing": "Envoi en cours",
+    "synced": "Envoyé"
+  }
+}

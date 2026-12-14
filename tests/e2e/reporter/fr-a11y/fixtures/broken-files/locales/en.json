@@ -1,0 +1,56 @@
+{
+  "meta": {
+    "lang": "en",
+    "version": 1
+  },
+  "form": {
+    "title": "Report waste",
+    "amount_bucket": "Amount of waste",
+    "waste_type": "Type of waste",
+    "description": "Description",
+    "use_my_location": "Use my location",
+    "drop_pin": "Drop a pin on the map",
+    "submit": ""
+  },
+  "amount_bucket": {
+    "empty": "Empty",
+    "low": "Low",
+    "moderate": "Moderate",
+    "high": "High",
+    "overflow": "Overflowing"
+  },
+  "waste_type": {
+    "household": "Household",
+    "plastic": "Plastic",
+    "organic": "Organic",
+    "construction": "Construction",
+    "electronic": "Electronic",
+    "hazardous": "Hazardous",
+    "mixed": "Mixed",
+    "other": "Other"
+  },
+  "location_source": {
+    "gps": "GPS",
+    "manual_pin": "Pin on the map"
+  },
+  "errors": {
+    "VALIDATION_ERROR": "Some fields are not valid.",
+    "UNAUTHORIZED": "Please log in again.",
+    "RATE_LIMITED": "Too many reports. Try again later.",
+    "UPSTREAM_UNAVAILABLE": "The service is not reachable. Your report is kept.",
+    "INTERNAL_ERROR": "Something went wrong. Try again.",
+    "required": "This field is required.",
+    "invalid_enum": "Choose a value from the list.",
+    "out_of_range": "This value is out of range.",
+    "too_long": "This text is too long.",
+    "in_future": "This date is in the future.",
+    "invalid_format": "This value has the wrong format."
+  },
+  "sync": {
+    "offline": "You are offline",
+    "queued": "Waiting to send",
+    "syncing": "Sending",
+    "synced": "Sent",
+    "failed": "Not sent"
+  }
+}
