@@ -1,0 +1,469 @@
+openapi: 3.1.0
+info:
+  title: DWMS SPF Request Service
+  version: 0.1.0
+  description: |
+    Feature 30 (Request creation + CAS), Objective 3.
+
+    Creates SPF collection requests idempotently and exposes the version
+    (`ETag`) that every later state transition must send back in `If-Match`.
+    Rules follow ADR-0004 (SPF request creation and CAS transitions).
+    Authentication follows ADR-0001: the service verifies the Bearer JWT
+    itself and takes `tenant_id` and `sub` only from the verified token.
+
+    Transition endpoints belong to Features 31, 33 and 34 and reuse the CAS
+    rules described under `If-Match` below. This version adds the Feature 34
+    exception endpoints, `cancel` and `reject`.
+servers:
+  - url: http://localhost:8080
+    description: Local API gateway
+security:
+  - bearerAuth: []
+tags:
+  - name: requests
+  - name: health
+
+paths:
+  /v1/api/requests:
+    post:
+      tags: [requests]
+      operationId: createRequest
+      summary: Request the SPF for a waste location
+      description: |
+        Creates a request in state `REQUESTED` with `version` 1.
+        At most one request per location may be active (`REQUESTED`,
+        `ASSIGNED` or `IN_PROGRESS`) within a tenant. The location is checked
+        through the Locations HTTP API, never by reading its database.
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateRequest'
+      responses:
+        '201':
+          description: |
+            Created. A retry with the same `X-Idempotency-Key` and body
+            receives this same stored response, unchanged.
+          headers:
+            Location:
+              description: URL of the new request.
+              schema: { type: string, example: /v1/api/requests/5b1f0c2e-8a4d-4c55-9d43-2f0e7d6b1a90 }
+            ETag:
+              $ref: '#/components/headers/ETag'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SpfRequest'
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404':
+          description: The location does not exist in the caller's tenant.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+              example: { code: LOCATION_NOT_FOUND, message: Waste location not found., request_id: 01HVXL7Q2M3N4P5R6S7T8V9W0X }
+        '409':
+          description: |
+            `ACTIVE_REQUEST_EXISTS`: the location already has an active
+            request; `existing_request_id` names it.
+            `IDEMPOTENCY_IN_PROGRESS`: the first call with this key is still
+            running; retry shortly.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+              examples:
+                activeRequestExists:
+                  value:
+                    code: ACTIVE_REQUEST_EXISTS
+                    message: This location already has an active request.
+                    request_id: 01HVXL7Q2M3N4P5R6S7T8V9W0X
+                    existing_request_id: 5b1f0c2e-8a4d-4c55-9d43-2f0e7d6b1a90
+                idempotencyInProgress:
+                  value: { code: IDEMPOTENCY_IN_PROGRESS, message: A call with this key is still running., request_id: 01HVXL7Q2M3N4P5R6S7T8V9W0X }
+        '422':
+          description: |
+            `VALIDATION_ERROR`: the body is malformed or a field is invalid
+            (FastAPI's default status for validation errors).
+            `IDEMPOTENCY_KEY_REUSED`: same key sent with a different body.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+              examples:
+                validationError:
+                  value: { code: VALIDATION_ERROR, message: location_id is required., request_id: 01HVXL7Q2M3N4P5R6S7T8V9W0X }
+                idempotencyKeyReused:
+                  value: { code: IDEMPOTENCY_KEY_REUSED, message: This key was already used with a different body., request_id: 01HVXL7Q2M3N4P5R6S7T8V9W0X }
+        '503':
+          description: '`LOCATIONS_UNAVAILABLE`: the Locations service could not be reached; nothing was stored.'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+
+  /v1/api/requests/{request_id}:
+    get:
+      tags: [requests]
+      operationId: getRequest
+      summary: Read one request
+      description: |
+        Returns the request and its current version as `ETag`. A request that
+        belongs to another tenant returns `404`, never `403`, so ids from
+        other tenants are not revealed.
+      parameters:
+        - $ref: '#/components/parameters/RequestId'
+      responses:
+        '200':
+          description: The request.
+          headers:
+            ETag:
+              $ref: '#/components/headers/ETag'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SpfRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404':
+          description: '`REQUEST_NOT_FOUND`'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+
+  /v1/api/requests/{request_id}/cancel:
+    post:
+      tags: [requests]
+      operationId: cancelRequest
+      summary: Cancel a request
+      description: |
+        Moves the request to `CANCELLED`, a terminal state. Allowed from
+        `REQUESTED`, `ASSIGNED` and — as an emergency only — `IN_PROGRESS`
+        (ADR-0004). The owner of a `REQUESTED` request may cancel it; an
+        `operator` or `admin` of the same tenant may cancel any active state.
+        A request in another tenant is reported as `404`, never `403`, so its
+        existence is not revealed.
+      parameters:
+        - $ref: '#/components/parameters/RequestId'
+        - $ref: '#/components/parameters/IfMatch'
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CancelRequest' }
+      responses:
+        '200':
+          description: '`CANCELLED`. The version is incremented and returned in `ETag`.'
+          headers:
+            ETag:
+              $ref: '#/components/headers/ETag'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SpfRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403':
+          description: |
+            `FORBIDDEN`: the caller is neither the request owner nor an
+            `operator`/`admin` of the tenant, or a citizen tries to cancel a
+            request that is no longer `REQUESTED`.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+              example: { code: FORBIDDEN, message: Only an operator may cancel an assigned request., request_id: 01HVXL7Q2M3N4P5R6S7T8V9W0X }
+        '404':
+          description: '`REQUEST_NOT_FOUND` in the caller''s tenant.'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '409':
+          description: |
+            `INVALID_TRANSITION`: the request is `COLLECTED`, `REJECTED` or
+            `CANCELLED`. `REQUEST_STATE_CONFLICT`: another writer won the CAS.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+              examples:
+                invalidTransition:
+                  value: { code: INVALID_TRANSITION, message: A request cannot move from COLLECTED to CANCELLED., request_id: 01HVXL7Q2M3N4P5R6S7T8V9W0X }
+                stateConflict:
+                  value:
+                    code: REQUEST_STATE_CONFLICT
+                    message: Request 5b1f0c2e-8a4d-4c55-9d43-2f0e7d6b1a90 was changed by someone else. It is now ASSIGNED.
+                    request_id: 01HVXL7Q2M3N4P5R6S7T8V9W0X
+                    current: { state: ASSIGNED, version: 3 }
+        '422':
+          description: |
+            `VALIDATION_ERROR`: malformed body, unknown reason code, or a
+            malformed `If-Match`. `EMERGENCY_REQUIRED`: cancelling an
+            `IN_PROGRESS` request without `emergency: true`.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+              examples:
+                validationError:
+                  value: { code: VALIDATION_ERROR, message: reason_code must be one of the documented values., request_id: 01HVXL7Q2M3N4P5R6S7T8V9W0X }
+                emergencyRequired:
+                  value: { code: EMERGENCY_REQUIRED, message: Cancelling a request in progress requires emergency=true., request_id: 01HVXL7Q2M3N4P5R6S7T8V9W0X }
+        '428':
+          description: '`PRECONDITION_REQUIRED`: `If-Match` is missing.'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+              example: { code: PRECONDITION_REQUIRED, message: If-Match is required for state transitions., request_id: 01HVXL7Q2M3N4P5R6S7T8V9W0X }
+
+  /v1/api/requests/{request_id}/reject:
+    post:
+      tags: [requests]
+      operationId: rejectRequest
+      summary: Reject a request
+      description: |
+        Moves the request to `REJECTED`, a terminal state. Allowed only from
+        `REQUESTED` or `ASSIGNED` (ADR-0004). A reason code is mandatory so the
+        requester can see why the SPF declined. Reserved to the SPF side, i.e.
+        the `operator` or `admin` role of the tenant.
+      parameters:
+        - $ref: '#/components/parameters/RequestId'
+        - $ref: '#/components/parameters/IfMatch'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/RejectRequest' }
+      responses:
+        '200':
+          description: '`REJECTED`. The version is incremented and returned in `ETag`.'
+          headers:
+            ETag:
+              $ref: '#/components/headers/ETag'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SpfRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403':
+          description: '`FORBIDDEN`: only an `operator` or `admin` of the tenant may reject.'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '404':
+          description: '`REQUEST_NOT_FOUND` in the caller''s tenant.'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '409':
+          description: |
+            `INVALID_TRANSITION`: the request is `IN_PROGRESS`, `COLLECTED`,
+            `REJECTED` or `CANCELLED`. `REQUEST_STATE_CONFLICT`: another
+            writer won the CAS.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+              examples:
+                invalidTransition:
+                  value: { code: INVALID_TRANSITION, message: A request cannot move from IN_PROGRESS to REJECTED., request_id: 01HVXL7Q2M3N4P5R6S7T8V9W0X }
+                stateConflict:
+                  value:
+                    code: REQUEST_STATE_CONFLICT
+                    message: Request 5b1f0c2e-8a4d-4c55-9d43-2f0e7d6b1a90 was changed by someone else. It is now CANCELLED.
+                    request_id: 01HVXL7Q2M3N4P5R6S7T8V9W0X
+                    current: { state: CANCELLED, version: 4 }
+        '422':
+          description: |
+            `REASON_REQUIRED`: `reason_code` is missing or empty.
+            `VALIDATION_ERROR`: unknown reason code or malformed `If-Match`.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+              examples:
+                reasonRequired:
+                  value: { code: REASON_REQUIRED, message: reason_code is required to reject a request., request_id: 01HVXL7Q2M3N4P5R6S7T8V9W0X }
+                validationError:
+                  value: { code: VALIDATION_ERROR, message: reason_code must be one of the documented values., request_id: 01HVXL7Q2M3N4P5R6S7T8V9W0X }
+        '428':
+          description: '`PRECONDITION_REQUIRED`: `If-Match` is missing.'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+
+  /healthz:
+    get:
+      tags: [health]
+      operationId: health
+      summary: Liveness check
+      security: []
+      responses:
+        '200':
+          description: The service is running.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status]
+                properties:
+                  status: { type: string, enum: [ok] }
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: |
+        RS256 access token from the Auth service (ADR-0001), verified locally
+        against the JWKS. Required claims: `sub`, `role`, `tenant_id`, `jti`,
+        `exp`; `iss` = `dwms-auth-service`, `aud` = `dwms-microservices`.
+
+  parameters:
+    IdempotencyKey:
+      name: X-Idempotency-Key
+      in: header
+      required: false
+      description: |
+        Optional, recommended for any client that may retry. A ULID or UUID,
+        scoped to (tenant, user) and kept for 24 hours.
+      schema: { type: string, minLength: 16, maxLength: 64, example: 01HVXL7Q2M3N4P5R6S7T8V9W0X }
+    RequestId:
+      name: request_id
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+    IfMatch:
+      name: If-Match
+      in: header
+      required: true
+      description: |
+        For every state transition (Features 31, 33, 34): the `ETag` from the
+        caller's last read. Missing → `428 PRECONDITION_REQUIRED`. Not a
+        single strong tag (e.g. `W/"1"`, `*`) → `422 VALIDATION_ERROR`. Stale →
+        `409 REQUEST_STATE_CONFLICT` with the current state and version.
+        A transition not allowed from the current state →
+        `409 INVALID_TRANSITION`.
+      schema: { type: string, example: '"1"' }
+
+  headers:
+    ETag:
+      description: The request's version as a strong entity tag, e.g. `"1"`.
+      schema: { type: string, example: '"1"' }
+
+  responses:
+    Unauthorized:
+      description: '`UNAUTHORIZED`: missing, expired or invalid token.'
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    Forbidden:
+      description: '`FORBIDDEN`: the caller''s role may not create requests.'
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+
+  schemas:
+    RequestState:
+      type: string
+      enum: [REQUESTED, ASSIGNED, IN_PROGRESS, COLLECTED, REJECTED, CANCELLED]
+      description: '`COLLECTED`, `REJECTED` and `CANCELLED` are terminal.'
+
+    CreateRequest:
+      type: object
+      additionalProperties: false
+      required: [location_id]
+      properties:
+        location_id:
+          type: string
+          format: uuid
+          description: Waste location id from the Locations service.
+        priority:
+          type: string
+          enum: [LOW, NORMAL, HIGH]
+          default: NORMAL
+        notes:
+          type: string
+          maxLength: 1000
+
+    SpfRequest:
+      type: object
+      required: [id, tenant_id, location_id, state, priority, requested_by, version, created_at, updated_at]
+      properties:
+        id: { type: string, format: uuid }
+        tenant_id: { type: string, description: From the caller's token. }
+        location_id: { type: string, format: uuid }
+        state: { $ref: '#/components/schemas/RequestState' }
+        priority: { type: string, enum: [LOW, NORMAL, HIGH] }
+        notes: { type: [string, 'null'] }
+        requested_by: { type: string, description: The `sub` of the creator's token. }
+        version: { type: integer, minimum: 1, description: Same value as the `ETag`. }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+
+    CancelReason:
+      type: string
+      description: |
+        Why the requester cancels. `OTHER` must be explained in `note`.
+        `EMERGENCY` is only meaningful with `emergency: true`.
+      enum: [NO_LONGER_NEEDED, DUPLICATE_REQUEST, WRONG_LOCATION, EMERGENCY, OTHER]
+
+    CancelRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        reason_code:
+          $ref: '#/components/schemas/CancelReason'
+        note:
+          type: string
+          maxLength: 500
+        emergency:
+          type: boolean
+          default: false
+          description: |
+            Required to cancel a request in `IN_PROGRESS`. This is the
+            "emergency only" rule of ADR-0004; without it the call fails with
+            `422 EMERGENCY_REQUIRED`.
+
+    RejectReason:
+      type: string
+      description: Why the SPF declines the request. `OTHER` must be explained in `note`.
+      enum: [SPF_UNAVAILABLE, CAPACITY_EXCEEDED, LOCATION_INACCESSIBLE, DUPLICATE_REQUEST, OTHER]
+
+    RejectRequest:
+      type: object
+      additionalProperties: false
+      required: [reason_code]
+      properties:
+        reason_code:
+          $ref: '#/components/schemas/RejectReason'
+        note:
+          type: string
+          maxLength: 500
+
+    Error:
+      type: object
+      description: Standard DWMS error envelope.
+      required: [code, message, request_id]
+      properties:
+        code:
+          type: string
+          enum:
+            - VALIDATION_ERROR
+            - UNAUTHORIZED
+            - FORBIDDEN
+            - LOCATION_NOT_FOUND
+            - REQUEST_NOT_FOUND
+            - ACTIVE_REQUEST_EXISTS
+            - IDEMPOTENCY_IN_PROGRESS
+            - IDEMPOTENCY_KEY_REUSED
+            - PRECONDITION_REQUIRED
+            - REQUEST_STATE_CONFLICT
+            - INVALID_TRANSITION
+            - REASON_REQUIRED
+            - EMERGENCY_REQUIRED
+            - LOCATIONS_UNAVAILABLE
+        message: { type: string }
+        request_id: { type: string, description: Correlation id for logs. }
+        existing_request_id:
+          type: string
+          format: uuid
+          description: Only with `ACTIVE_REQUEST_EXISTS`.
+        current:
+          type: object
+          description: Only with `REQUEST_STATE_CONFLICT`.
+          required: [state, version]
+          properties:
+            state: { $ref: '#/components/schemas/RequestState' }
+            version: { type: integer, minimum: 1 }
