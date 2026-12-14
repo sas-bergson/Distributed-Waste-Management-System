@@ -23,6 +23,7 @@ dist/
 .vite/
 *.tsbuildinfo
 pnpm-debug.log*
+site/
 
 # --- Test & tooling artefacts -----------------------------------------------
 playwright-report/

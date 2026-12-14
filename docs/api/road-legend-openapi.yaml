@@ -1,0 +1,394 @@
+openapi: 3.0.0
+info:
+  title: Road Conditions and Legend API
+  version: 1.0.0
+  description: |
+    Read-only endpoints that provide the road paths rendered by the map overlay
+    and the visual palette used by the road-condition layer and legend.
+
+    The palette JSON is the source of truth for labels, ranges, colors, widths,
+    patterns, and contrast settings. The values in the examples below are
+    illustrative and must not replace the canonical palette values.
+servers:
+  - url: /
+    description: Same-origin API base URL; configure a deployment-specific server URL as needed.
+tags:
+  - name: Map
+    description: Road geometry and visual map configuration.
+paths:
+  /map/road-conditions:
+    get:
+      tags:
+        - Map
+      operationId: getRoadConditions
+      summary: Get road paths and their conditions
+      description: |
+        Returns road paths ready for the frontend map overlay. Each `d` value
+        is SVG path data projected into the coordinate space described by
+        `viewBox`. The `condition` value selects the matching style from
+        `/map/legend`.
+      responses:
+        '200':
+          description: Road paths and the SVG viewBox used to render them.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RoadConditionsResponse'
+              example:
+                viewBox: "0 0 1200 800"
+                roads:
+                  - id: road-101
+                    condition: good
+                    d: "M 48 92 L 210 144 L 355 128"
+                  - id: road-102
+                    condition: degraded
+                    d: "M 210 144 L 280 260 L 410 310"
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+  /map/legend:
+    get:
+      tags:
+        - Map
+      operationId: getRoadLegend
+      summary: Get road styles and legend appearance
+      description: |
+        Returns the road-condition styles and shared display settings used by
+        the map layer and legend. Include every configured condition, sorted
+        for display by ascending `order`. Keep these values consistent with
+        the palette JSON consumed by the frontend.
+      responses:
+        '200':
+          description: Palette settings for road rendering and the legend.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RoadLegendResponse'
+              example:
+                defaults:
+                  basemap_reference: "#FFFFFF"
+                  legend_text: "#17212B"
+                  legend_background: "#FFFFFF"
+                  min_graphic_contrast: 3
+                  min_text_contrast: 4.5
+                road_conditions:
+                  - id: good
+                    label: Good / paved
+                    range_label: "Good"
+                    stroke: "#2E7D32"
+                    width: 3
+                    pattern: solid
+                    dash: null
+                    order: 1
+                  - id: degraded
+                    label: Degraded
+                    range_label: "Degraded"
+                    stroke: "#C17A00"
+                    width: 3
+                    pattern: dashed
+                    dash:
+                      - 8
+                      - 4
+                    order: 2
+                  - id: unpaved
+                    label: Unpaved
+                    range_label: "Unpaved"
+                    stroke: "#795548"
+                    width: 3
+                    pattern: dotted
+                    dash:
+                      - 2
+                      - 4
+                    order: 3
+                  - id: impassable
+                    label: Impassable / blocked
+                    range_label: "Impassable"
+                    stroke: "#B71C1C"
+                    width: 3
+                    pattern: cross-hatch
+                    dash: null
+                    hatch_width: 1
+                    hatch_gap: 3
+                    order: 4
+                road_casing:
+                  stroke: "#FFFFFF"
+                  opacity: 0.9
+                  extra_width: 2
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+components:
+  schemas:
+    RoadConditionsResponse:
+      type: object
+      description: Road geometries in the coordinate space used by the SVG overlay.
+      required:
+        - viewBox
+        - roads
+      properties:
+        viewBox:
+          type: string
+          description: |
+            Four-number SVG viewBox string (`min-x min-y width height`) matching
+            the coordinate space of every road's SVG path data.
+          example: "0 0 1200 800"
+        roads:
+          type: array
+          description: Road paths to draw in the map overlay.
+          items:
+            $ref: '#/components/schemas/RoadPath'
+    RoadPath:
+      type: object
+      description: One projected road path and its condition category.
+      required:
+        - id
+        - condition
+        - d
+      properties:
+        id:
+          type: string
+          minLength: 1
+          description: Stable, unique identifier for this road within the response.
+          example: road-101
+        condition:
+          $ref: '#/components/schemas/RoadCondition'
+        d:
+          type: string
+          minLength: 1
+          description: SVG path data projected into the response viewBox coordinate space.
+          example: "M 48 92 L 210 144 L 355 128"
+    RoadLegendResponse:
+      type: object
+      description: Palette tokens used to render road paths and the map legend.
+      required:
+        - defaults
+        - road_conditions
+        - road_casing
+      properties:
+        defaults:
+          $ref: '#/components/schemas/LegendDefaults'
+        road_conditions:
+          type: array
+          minItems: 1
+          description: |
+            One style for each supported road condition. The frontend sorts
+            entries by ascending `order` before displaying the legend.
+          items:
+            $ref: '#/components/schemas/RoadStyle'
+        road_casing:
+          $ref: '#/components/schemas/RoadCasing'
+    LegendDefaults:
+      type: object
+      description: Shared legend colors and minimum contrast requirements.
+      required:
+        - basemap_reference
+        - legend_text
+        - legend_background
+        - min_graphic_contrast
+        - min_text_contrast
+      properties:
+        basemap_reference:
+          allOf:
+            - $ref: '#/components/schemas/Color'
+          description: Reference basemap color for checking road-line contrast.
+          example: "#FFFFFF"
+        legend_text:
+          allOf:
+            - $ref: '#/components/schemas/Color'
+          description: Text color used by the legend.
+          example: "#17212B"
+        legend_background:
+          allOf:
+            - $ref: '#/components/schemas/Color'
+          description: Background color used by the legend.
+          example: "#FFFFFF"
+        min_graphic_contrast:
+          type: number
+          format: float
+          minimum: 1
+          description: Minimum contrast ratio required between a road stroke and the basemap reference.
+          example: 3
+        min_text_contrast:
+          type: number
+          format: float
+          minimum: 1
+          description: Minimum contrast ratio required between legend text and its background.
+          example: 4.5
+    RoadStyle:
+      type: object
+      description: Visual style and user-facing labels for one road condition.
+      required:
+        - id
+        - label
+        - range_label
+        - stroke
+        - width
+        - pattern
+        - dash
+        - order
+      properties:
+        id:
+          $ref: '#/components/schemas/RoadCondition'
+        label:
+          type: string
+          minLength: 1
+          description: Accessible, human-readable condition label shown in the legend.
+          example: Good / paved
+        range_label:
+          type: string
+          minLength: 1
+          description: Short condition or range text displayed beside the legend swatch.
+          example: Good
+        stroke:
+          allOf:
+            - $ref: '#/components/schemas/Color'
+          description: CSS color string for the condition's road line.
+          example: "#2E7D32"
+        width:
+          type: number
+          format: float
+          exclusiveMinimum: true
+          minimum: 0
+          description: Positive SVG stroke width for this road condition.
+          example: 3
+        pattern:
+          $ref: '#/components/schemas/RoadPattern'
+        dash:
+          type: array
+          nullable: true
+          description: |
+            SVG stroke-dasharray numeric sequence, or null for a continuous
+            line. When present, values are joined with spaces for SVG.
+          items:
+            type: number
+            format: float
+            minimum: 0
+          example:
+            - 8
+            - 4
+        hatch_width:
+          type: number
+          format: float
+          exclusiveMinimum: true
+          minimum: 0
+          description: Optional SVG stroke width of the cross-hatch marks.
+          example: 1
+        hatch_gap:
+          type: number
+          format: float
+          exclusiveMinimum: true
+          minimum: 0
+          description: Optional spacing used to construct the cross-hatch tile.
+          example: 3
+        order:
+          type: integer
+          description: Numeric legend sort order; lower values appear first.
+          example: 1
+    RoadCasing:
+      type: object
+      description: Shared outline drawn beneath each road's condition stroke.
+      required:
+        - stroke
+        - opacity
+        - extra_width
+      properties:
+        stroke:
+          allOf:
+            - $ref: '#/components/schemas/Color'
+          description: CSS color string for the casing outline.
+          example: "#FFFFFF"
+        opacity:
+          type: number
+          format: float
+          minimum: 0
+          maximum: 1
+          description: Casing opacity from 0 (transparent) to 1 (opaque).
+          example: 0.9
+        extra_width:
+          type: number
+          format: float
+          minimum: 0
+          description: Width added to the condition stroke width when drawing the casing.
+          example: 2
+    RoadCondition:
+      type: string
+      description: Road-condition identifier used by both road data and the palette.
+      enum:
+        - good
+        - degraded
+        - unpaved
+        - impassable
+      example: good
+    RoadPattern:
+      type: string
+      description: Rendering pattern used for a road condition.
+      enum:
+        - solid
+        - dashed
+        - dotted
+        - cross-hatch
+      example: dashed
+    Color:
+      type: string
+      description: Six-digit hexadecimal CSS color.
+      pattern: '^#[0-9A-Fa-f]{6}$'
+      example: "#2E7D32"
+    ApiError:
+      type: object
+      description: Error response using the application/problem+json format.
+      required:
+        - title
+        - status
+      properties:
+        type:
+          type: string
+          format: uri
+          description: URI identifying the type of error.
+          example: about:blank
+        title:
+          type: string
+          description: Short, human-readable summary of the error.
+          example: Internal Server Error
+        status:
+          type: integer
+          description: HTTP status code for this occurrence.
+          example: 500
+        detail:
+          type: string
+          description: Human-readable explanation specific to this occurrence.
+          example: The request could not be completed.
+        instance:
+          type: string
+          format: uri
+          description: URI identifying this specific error occurrence.
+  responses:
+    InternalServerError:
+      description: The server could not complete the request.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ApiError'
+          example:
+            type: about:blank
+            title: Internal Server Error
+            status: 500
+            detail: The request could not be completed.
+    ServiceUnavailable:
+      description: The service is temporarily unavailable.
+      headers:
+        Retry-After:
+          description: Number of seconds to wait before retrying, when known.
+          schema:
+            type: integer
+            minimum: 0
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ApiError'
+          example:
+            type: about:blank
+            title: Service Unavailable
+            status: 503
+            detail: The service is temporarily unavailable.

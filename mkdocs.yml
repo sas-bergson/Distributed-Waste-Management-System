@@ -1,0 +1,6 @@
+site_name: Distributed Waste Management System
+docs_dir: docs
+nav:
+  - Map & Objective 2:
+      - Overview: map/index.md
+      - Technical reference: map/reference/implementation.md
