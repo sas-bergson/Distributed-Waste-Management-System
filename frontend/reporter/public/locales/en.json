@@ -1,0 +1,25 @@
+{
+  "meta": { "lang": "en", "version": 1 },
+  "form": {
+    "title": "Report waste",
+    "amount_bucket": "Estimated amount",
+    "waste_type": "Waste type",
+    "description": "Description",
+    "use_my_location": "Use my location",
+    "drop_pin": "Drop a pin on the map",
+    "submit": "Submit"
+  },
+  "amount_bucket": {
+    "empty": "Empty", "low": "Low", "moderate": "Moderate", "high": "High", "overflow": "Overflow"
+  },
+  "waste_type": {
+    "household": "Household", "plastic": "Plastic", "organic": "Organic", "construction": "Construction", "electronic": "Electronic", "hazardous": "Hazardous", "mixed": "Mixed", "other": "Other"
+  },
+  "location_source": { "gps": "GPS", "manual_pin": "Manual pin" },
+  "errors": {
+    "VALIDATION_ERROR": "Some fields are invalid.", "UNAUTHORIZED": "Please log in again.", "RATE_LIMITED": "Too many requests, please try again shortly.", "UPSTREAM_UNAVAILABLE": "Service unavailable, report kept on device.", "INTERNAL_ERROR": "Unexpected error.", "required": "This field is required.", "invalid_enum": "Unrecognized value.", "out_of_range": "Value out of range.", "too_long": "Text too long.", "in_future": "Date cannot be in the future.", "invalid_format": "Invalid format."
+  },
+  "sync": {
+    "offline": "You are offline.", "queued": "Report saved, will send when connection returns.", "syncing": "Sending...", "synced": "Report sent.", "failed": "Send failed, retrying later."
+  }
+}
