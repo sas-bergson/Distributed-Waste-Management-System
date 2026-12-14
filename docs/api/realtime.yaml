@@ -1,28 +1,77 @@
-﻿openapi: 3.1.0
+﻿
+openapi: 3.1.0
 
 info:
   title: DWMS Realtime Service API
   version: 0.1.0
+  summary: WebSocket communication for DWMS Objective 3
   license:
     name: MIT
     url: https://opensource.org/license/mit
   description: |
-    Initial API contract for Feature 36 - WebSocket Hub.
+    # Overview
 
-    This contract documents the proposed HTTP WebSocket handshake.
-    WebSocket message definitions will be documented separately
-    after agreement on the event protocol.
+    The DWMS Realtime Service provides a real-time communication
+    channel for Objective 3 of the Distributed Waste Management
+    System.
 
-    Production authentication depends on Feature 12.
-    The authentication mechanism for browser WebSocket clients
-    remains pending. This contract is not production-ready.
+    Feature 36 (WebSocket Hub) manages WebSocket connections and
+    delivers authorized real-time updates to connected clients.
+
+    # Responsibilities
+
+    - Establish and manage WebSocket connections.
+    - Integrate authentication with Feature 12.
+    - Enforce tenant-level authorization.
+    - Manage client subscriptions.
+    - Deliver real-time events to authorized clients.
+    - Expose a service health endpoint.
+
+    # Dependencies
+
+    **Feature 12 – JWT Login and Refresh**
+
+    Provides the authentication capabilities required to identify
+    and authorize connected clients.
+
+    **Feature 37 – Redis Fanout and Replay**
+
+    Handles Redis-based event fan-out and replay.
+    These responsibilities are outside the implementation
+    scope of Feature 36.
+
+    # Deployment
+
+    The service follows the M-sticky deployment strategy.
+
+    Session affinity is required to ensure that established
+    WebSocket connections remain associated with the appropriate
+    service instance.
+
+    # Implementation status
+
+    This document describes the initial API contract.
+
+    The WebSocket server, authentication integration, tenant
+    authorization, subscription protocol and event message schemas
+    must be implemented and validated before production use.
+
+    Browser authentication remains subject to team agreement.
+
+    # Security considerations
+
+    Authentication and authorization must be enforced server-side.
+
+    Clients must not be allowed to access another municipality
+    or district by supplying an arbitrary tenant identifier.
 
 servers:
   - url: /
+    description: Current documentation server base path
 
 tags:
   - name: Realtime
-    description: WebSocket connection and service health
+    description: WebSocket connection management and service health
 
 paths:
   /healthz:
@@ -30,6 +79,11 @@ paths:
       tags:
         - Realtime
       summary: Check realtime service health
+      description: |
+        Returns the health status of the DWMS Realtime Service.
+
+        This endpoint is intended for monitoring and deployment
+        health checks. It does not establish a WebSocket connection.
       operationId: getRealtimeHealth
       security: []
       responses:
@@ -39,6 +93,7 @@ paths:
             application/json:
               schema:
                 type: object
+                additionalProperties: false
                 required:
                   - status
                   - service
@@ -46,101 +101,201 @@ paths:
                   status:
                     type: string
                     const: ok
+                    description: Indicates that the service is healthy.
                   service:
                     type: string
                     const: realtime
+                    description: Identifies the service.
+              examples:
+                healthy:
+                  summary: Healthy service response
+                  value:
+                    status: ok
+                    service: realtime
+
         '500':
           description: Realtime service is unhealthy
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                unhealthy:
+                  summary: Unhealthy service response
+                  value:
+                    status: error
+                    message: Internal service error
 
   /ws:
     get:
       tags:
         - Realtime
       summary: Establish a WebSocket connection
-      operationId: connectWebSocket
       description: |
-        Proposed WebSocket endpoint.
+        Proposed WebSocket endpoint for establishing a persistent
+        real-time connection with the DWMS Realtime Service.
+
+        ## Connection process
 
         Clients initiate an HTTP WebSocket upgrade handshake.
-        A successful handshake returns HTTP 101.
+        A successful handshake returns HTTP 101 Switching Protocols.
 
-        This operation documents the HTTP handshake only.
-        WebSocket message formats and event names remain
-        subject to a separate protocol agreement.
+        The WebSocket client or browser normally generates the
+        required handshake headers, including Sec-WebSocket-Key.
+
+        ## Authentication
 
         Production authentication must be integrated with
         Feature 12 before this endpoint is deployed.
 
         The authentication mechanism for browser clients
-        requires team agreement.
+        remains subject to team agreement.
 
-        Tenant authorization must be enforced server-side.
+        ## Authorization
+
+        Tenant-level authorization must be enforced server-side.
+
         Clients must not be allowed to subscribe to another
         municipality or district by supplying an arbitrary
         tenant identifier.
+
+        ## Protocol status
+
+        This operation documents the HTTP handshake only.
+        WebSocket message formats, event names and subscription
+        behavior remain subject to a separate protocol agreement.
+      operationId: connectWebSocket
+      security: []
       parameters:
         - name: Upgrade
           in: header
           required: true
+          description: Indicates that the client requests a WebSocket upgrade.
           schema:
             type: string
             const: websocket
+
         - name: Connection
           in: header
           required: true
+          description: Indicates the protocol upgrade request.
           schema:
             type: string
             example: Upgrade
+
         - name: Sec-WebSocket-Version
           in: header
           required: true
+          description: WebSocket protocol version.
           schema:
             type: string
             const: '13'
+
         - name: Sec-WebSocket-Key
           in: header
           required: true
+          description: Base64-encoded WebSocket handshake key generated by the client.
           schema:
             type: string
-          description: Base64-encoded WebSocket handshake key.
+            example: dGhlIHNhbXBsZSBub25jZQ==
+
       responses:
         '101':
           description: WebSocket protocol upgrade successful
           headers:
             Upgrade:
+              description: Confirms the WebSocket protocol.
               schema:
                 type: string
                 const: websocket
+
             Connection:
+              description: Confirms the protocol upgrade.
               schema:
                 type: string
                 example: Upgrade
+
             Sec-WebSocket-Accept:
+              description: Server-generated handshake confirmation.
               schema:
                 type: string
+                example: s3pPLMBiTxaQ9kYGzzhZRbK+xOo=
+
         '400':
-          description: Invalid WebSocket handshake
+          description: Invalid or incomplete WebSocket handshake
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                invalidHandshake:
+                  value:
+                    status: error
+                    message: Invalid WebSocket handshake
+
         '401':
-          description: Authentication required or invalid
+          description: Authentication required or credentials invalid
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                unauthorized:
+                  value:
+                    status: error
+                    message: Authentication required
+
         '403':
-          description: Connection not authorized
+          description: Connection or requested resource not authorized
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                forbidden:
+                  value:
+                    status: error
+                    message: Connection not authorized
+
+components:
+  schemas:
+    ErrorResponse:
+      type: object
+      additionalProperties: false
+      required:
+        - status
+        - message
+      properties:
+        status:
+          type: string
+          const: error
+          description: Indicates that the request failed.
+        message:
+          type: string
+          description: Explains why the request was rejected.
+          example: Authentication required
 
 x-dwms-feature:
   id: 36
   name: WebSocket Hub
   objective: 3
+
   deployment:
     container: PS
     strategy: M-sticky
     sessionAffinity: required
+
   dependencies:
     - feature: 12
       name: JWT Login and Refresh
+
   excludedResponsibilities:
     - feature: 37
       name: Redis fanout and replay
+
   pendingDecisions:
     - WebSocket event names
     - WebSocket message schemas
     - Authentication mechanism for browser clients
     - Subscription protocol
+    - Final public endpoint and gateway routing
