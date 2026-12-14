@@ -1,0 +1,198 @@
+openapi: 3.1.0
+info:
+  title: DWMS SPF Request Service, list endpoint (proposal)
+  version: 0.1.0-proposal
+  description: |
+    **Proposal from Feature 41 IMP (SPF queue & live status), Objective 3.**
+
+    The operations dashboard shows a queue of SPF requests. The Requests contract of
+    Feature 30 (PR #178, `docs/api/requests.yaml`) defines `POST /v1/api/requests` and
+    `GET /v1/api/requests/{request_id}`, but no way to list requests. This file proposes
+    that list operation. Once Feature 30 agrees, it moves into `requests.yaml` and this
+    file is deleted.
+
+    Conventions are copied from the contracts already in review, so nothing new is invented:
+    - Path, authentication, roles, `SpfRequest` and the error envelope: PR #178.
+    - `limit` / `cursor` / `next_cursor` paging and `form`-style array filters: the
+      Locations contract (PR #95, `GET /reports`).
+    - Tenant scoping: tenant guard rules G4 and G7 (PR #264).
+
+    The list returns requests only. The dashboard joins each row with its waste location
+    (Locations, PR #95) on the client; services never read another service's database.
+servers:
+  - url: http://localhost:8080
+    description: Local API gateway
+security:
+  - bearerAuth: []
+tags:
+  - name: requests
+
+paths:
+  /v1/api/requests:
+    get:
+      tags: [requests]
+      operationId: listRequests
+      summary: List SPF requests of the caller's tenant
+      description: |
+        Returns the requests of the caller's tenant that match every given filter, oldest
+        `created_at` first (longest wait first), one page at a time.
+
+        - **Tenant:** always the `tenant_id` of the verified token (G4). Requests of other
+          tenants are never returned, counted or hinted at in a cursor (G7).
+        - **Roles:** `field_agent`, `supervisor` and `admin`, the same as reading one request
+          in #178. `citizen` receives `403`.
+        - **Order:** `created_at` ascending, then `id`. With `updated_since`, the order is
+          `updated_at` ascending, then `id`, so a row that changes while the client pages is
+          picked up by the next incremental reload instead of being skipped. The dashboard
+          applies its own display order (state, then waste amount, then wait time).
+        - **Cursor:** keyset over the sort key and `id`, bound to the filters it was issued
+          for. Reusing it with other filters returns `422`. Rows that change state between
+          pages are neither repeated nor skipped.
+        - **Live updates:** subscribe to the realtime channel (ADR-0003, PR #287) *before*
+          reading the list, buffer the events, load the list, then apply the buffer (events
+          whose `version` is not higher than the row's are ignored). Nothing that happens
+          between the read and the subscription is lost. On `resync_required` the client
+          reloads with `updated_since`, overlapping the window by a few seconds.
+        - **Owner:** agreed with 30/IMP on PR #178. This operation moves into
+          `requests.yaml` there, and this file will then be removed.
+      parameters:
+        - name: state
+          in: query
+          description: One or more states. Default is all states.
+          style: form
+          explode: false
+          schema:
+            type: array
+            items:
+              $ref: '#/components/schemas/RequestState'
+          example: [REQUESTED, ASSIGNED, IN_PROGRESS]
+        - name: location_id
+          in: query
+          description: Only requests for this waste location.
+          schema:
+            type: string
+            format: uuid
+        - name: updated_since
+          in: query
+          description: |
+            Only requests created or changed after this instant (incremental reload). Results
+            are then ordered by `updated_at`, then `id`. Clients overlap the window by a few
+            seconds and drop rows whose `version` they already hold.
+          schema:
+            type: string
+            format: date-time
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 500
+            default: 100
+        - name: cursor
+          in: query
+          description: Opaque `next_cursor` from the previous page, used with the same filters (otherwise `422`).
+          schema:
+            type: string
+      responses:
+        '200':
+          description: One page of requests.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RequestPage'
+              example:
+                items:
+                  - id: 5b1f0c2e-8a4d-4c55-9d43-2f0e7d6b1a90
+                    tenant_id: district-example
+                    location_id: 7f3c2a6e-1b4d-4f7a-9e2a-5c8d1e0b9a11
+                    state: REQUESTED
+                    priority: HIGH
+                    notes: null
+                    requested_by: user-example-supervisor
+                    version: 1
+                    created_at: '2026-12-07T08:00:00Z'
+                    updated_at: '2026-12-07T08:00:00Z'
+                next_cursor: null
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '422':
+          description: '`VALIDATION_ERROR`: an unknown `state`, a `limit` out of range or a malformed `cursor`.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: Same token as in #178. `tenant_id` and `role` are read from the verified token only.
+
+  responses:
+    Unauthorized:
+      description: '`UNAUTHORIZED`: missing, expired or invalid token.'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    Forbidden:
+      description: '`FORBIDDEN`: the caller''s role may not list requests (for example `citizen`).'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    ServiceUnavailable:
+      description: '`SERVICE_UNAVAILABLE`: the database is unreachable. Retry with backoff.'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+
+  schemas:
+    RequestState:
+      type: string
+      description: Copied from #178.
+      enum: [REQUESTED, ASSIGNED, IN_PROGRESS, COLLECTED, REJECTED, CANCELLED]
+
+    SpfRequest:
+      type: object
+      description: Copied unchanged from #178.
+      required: [id, tenant_id, location_id, state, priority, requested_by, version, created_at, updated_at]
+      properties:
+        id: { type: string, format: uuid }
+        tenant_id: { type: string }
+        location_id: { type: string, format: uuid }
+        state: { $ref: '#/components/schemas/RequestState' }
+        priority: { type: string, enum: [LOW, NORMAL, HIGH] }
+        notes: { type: [string, 'null'] }
+        requested_by: { type: string }
+        version: { type: integer, minimum: 1 }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+
+    RequestPage:
+      type: object
+      required: [items, next_cursor]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/SpfRequest'
+        next_cursor:
+          type: [string, 'null']
+          description: Pass as `cursor` to get the next page; `null` on the last page.
+
+    Error:
+      type: object
+      description: Standard DWMS error envelope, as in #178.
+      required: [code, message, request_id]
+      properties:
+        code: { type: string }
+        message: { type: string }
+        request_id: { type: string }
