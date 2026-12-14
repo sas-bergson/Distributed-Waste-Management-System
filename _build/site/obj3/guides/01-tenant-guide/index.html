@@ -1,0 +1,1283 @@
+
+<!doctype html>
+<html lang="en" class="no-js">
+  <head>
+    
+      <meta charset="utf-8">
+      <meta name="viewport" content="width=device-width,initial-scale=1">
+      
+        <meta name="description" content="Documentation for the DWMS cloud-native microservices platform.">
+      
+      
+      
+      
+        <link rel="prev" href="../../tenant-guide/">
+      
+      
+      
+      <link rel="icon" href="../../../assets/images/favicon.png">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.5.49">
+    
+    
+      
+        <title>DWMS – Feature 15: Tenant CRUD - Distributed Waste Management System (DWMS)</title>
+      
+    
+    
+      <link rel="stylesheet" href="../../../assets/stylesheets/main.6f8fc17f.min.css">
+      
+      
+
+
+    
+    
+      
+    
+    
+      
+        
+        
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+        <link rel="stylesheet" href="https://fonts.googleapis.com/css?family=Roboto:300,300i,400,400i,700,700i%7CRoboto+Mono:400,400i,700,700i&display=fallback">
+        <style>:root{--md-text-font:"Roboto";--md-code-font:"Roboto Mono"}</style>
+      
+    
+    
+    <script>__md_scope=new URL("../../..",location),__md_hash=e=>[...e].reduce(((e,_)=>(e<<5)-e+_.charCodeAt(0)),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    
+      
+
+    
+    
+    
+  </head>
+  
+  
+    <body dir="ltr">
+  
+    
+    <input class="md-toggle" data-md-toggle="drawer" type="checkbox" id="__drawer" autocomplete="off">
+    <input class="md-toggle" data-md-toggle="search" type="checkbox" id="__search" autocomplete="off">
+    <label class="md-overlay" for="__drawer"></label>
+    <div data-md-component="skip">
+      
+        
+        <a href="#dwms-feature-15-tenant-crud" class="md-skip">
+          Skip to content
+        </a>
+      
+    </div>
+    <div data-md-component="announce">
+      
+    </div>
+    
+    
+      
+
+  
+
+<header class="md-header md-header--shadow" data-md-component="header">
+  <nav class="md-header__inner md-grid" aria-label="Header">
+    <a href="../../.." title="Distributed Waste Management System (DWMS)" class="md-header__button md-logo" aria-label="Distributed Waste Management System (DWMS)" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"/></svg>
+
+    </a>
+    <label class="md-header__button md-icon" for="__drawer">
+      
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M3 6h18v2H3zm0 5h18v2H3zm0 5h18v2H3z"/></svg>
+    </label>
+    <div class="md-header__title" data-md-component="header-title">
+      <div class="md-header__ellipsis">
+        <div class="md-header__topic">
+          <span class="md-ellipsis">
+            Distributed Waste Management System (DWMS)
+          </span>
+        </div>
+        <div class="md-header__topic" data-md-component="header-topic">
+          <span class="md-ellipsis">
+            
+              DWMS – Feature 15: Tenant CRUD
+            
+          </span>
+        </div>
+      </div>
+    </div>
+    
+    
+      <script>var palette=__md_get("__palette");if(palette&&palette.color){if("(prefers-color-scheme)"===palette.color.media){var media=matchMedia("(prefers-color-scheme: light)"),input=document.querySelector(media.matches?"[data-md-color-media='(prefers-color-scheme: light)']":"[data-md-color-media='(prefers-color-scheme: dark)']");palette.color.media=input.getAttribute("data-md-color-media"),palette.color.scheme=input.getAttribute("data-md-color-scheme"),palette.color.primary=input.getAttribute("data-md-color-primary"),palette.color.accent=input.getAttribute("data-md-color-accent")}for(var[key,value]of Object.entries(palette.color))document.body.setAttribute("data-md-color-"+key,value)}</script>
+    
+    
+    
+      <label class="md-header__button md-icon" for="__search">
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+      </label>
+      <div class="md-search" data-md-component="search" role="dialog">
+  <label class="md-search__overlay" for="__search"></label>
+  <div class="md-search__inner" role="search">
+    <form class="md-search__form" name="search">
+      <input type="text" class="md-search__input" name="query" aria-label="Search" placeholder="Search" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false" data-md-component="search-query" required>
+      <label class="md-search__icon md-icon" for="__search">
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11z"/></svg>
+      </label>
+      <nav class="md-search__options" aria-label="Search">
+        
+        <button type="reset" class="md-search__icon md-icon" title="Clear" aria-label="Clear" tabindex="-1">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>
+        </button>
+      </nav>
+      
+    </form>
+    <div class="md-search__output">
+      <div class="md-search__scrollwrap" tabindex="0" data-md-scrollfix>
+        <div class="md-search-result" data-md-component="search-result">
+          <div class="md-search-result__meta">
+            Initializing search
+          </div>
+          <ol class="md-search-result__list" role="presentation"></ol>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+    
+    
+      <div class="md-header__source">
+        <a href="https://github.com/sas-bergson/Distributed-Waste-Management-System" title="Go to repository" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 6.7.1 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2024 Fonticons, Inc.--><path d="M439.55 236.05 244 40.45a28.87 28.87 0 0 0-40.81 0l-40.66 40.63 51.52 51.52c27.06-9.14 52.68 16.77 43.39 43.68l49.66 49.66c34.23-11.8 61.18 31 35.47 56.69-26.49 26.49-70.21-2.87-56-37.34L240.22 199v121.85c25.3 12.54 22.26 41.85 9.08 55a34.34 34.34 0 0 1-48.55 0c-17.57-17.6-11.07-46.91 11.25-56v-123c-20.8-8.51-24.6-30.74-18.64-45L142.57 101 8.45 235.14a28.86 28.86 0 0 0 0 40.81l195.61 195.6a28.86 28.86 0 0 0 40.8 0l194.69-194.69a28.86 28.86 0 0 0 0-40.81"/></svg>
+  </div>
+  <div class="md-source__repository">
+    GitHub
+  </div>
+</a>
+      </div>
+    
+  </nav>
+  
+</header>
+    
+    <div class="md-container" data-md-component="container">
+      
+      
+        
+          
+        
+      
+      <main class="md-main" data-md-component="main">
+        <div class="md-main__inner md-grid">
+          
+            
+              
+              <div class="md-sidebar md-sidebar--primary" data-md-component="sidebar" data-md-type="navigation" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+
+
+<nav class="md-nav md-nav--primary" aria-label="Navigation" data-md-level="0">
+  <label class="md-nav__title" for="__drawer">
+    <a href="../../.." title="Distributed Waste Management System (DWMS)" class="md-nav__button md-logo" aria-label="Distributed Waste Management System (DWMS)" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"/></svg>
+
+    </a>
+    Distributed Waste Management System (DWMS)
+  </label>
+  
+    <div class="md-nav__source">
+      <a href="https://github.com/sas-bergson/Distributed-Waste-Management-System" title="Go to repository" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 6.7.1 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2024 Fonticons, Inc.--><path d="M439.55 236.05 244 40.45a28.87 28.87 0 0 0-40.81 0l-40.66 40.63 51.52 51.52c27.06-9.14 52.68 16.77 43.39 43.68l49.66 49.66c34.23-11.8 61.18 31 35.47 56.69-26.49 26.49-70.21-2.87-56-37.34L240.22 199v121.85c25.3 12.54 22.26 41.85 9.08 55a34.34 34.34 0 0 1-48.55 0c-17.57-17.6-11.07-46.91 11.25-56v-123c-20.8-8.51-24.6-30.74-18.64-45L142.57 101 8.45 235.14a28.86 28.86 0 0 0 0 40.81l195.61 195.6a28.86 28.86 0 0 0 40.8 0l194.69-194.69a28.86 28.86 0 0 0 0-40.81"/></svg>
+  </div>
+  <div class="md-source__repository">
+    GitHub
+  </div>
+</a>
+    </div>
+  
+  <ul class="md-nav__list" data-md-scrollfix>
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../.." class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Distributed Waste Management System (DWMS)
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../CONTRIBUTING-docs/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Documentation contribution policy
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+    
+  
+  
+  
+    
+    
+    
+      
+        
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--active md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3" checked>
+        
+          
+          <label class="md-nav__link" for="__nav_3" id="__nav_3_label" tabindex="">
+            
+  
+  <span class="md-ellipsis">
+    Obj3
+  </span>
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_3_label" aria-expanded="true">
+          <label class="md-nav__title" for="__nav_3">
+            <span class="md-nav__icon md-icon"></span>
+            Obj3
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Tenancy documentation
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../tenant-guide/" class="md-nav__link">
+        
+  
+  <span class="md-ellipsis">
+    Tenant CRUD guide (Feature 15)
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+    
+  
+  
+  
+    
+    
+    
+      
+    
+    
+    <li class="md-nav__item md-nav__item--active md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_3" checked>
+        
+          
+          <label class="md-nav__link" for="__nav_3_3" id="__nav_3_3_label" tabindex="0">
+            
+  
+  <span class="md-ellipsis">
+    Guides
+  </span>
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_3_3_label" aria-expanded="true">
+          <label class="md-nav__title" for="__nav_3_3">
+            <span class="md-nav__icon md-icon"></span>
+            Guides
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+    
+  
+  
+  
+    <li class="md-nav__item md-nav__item--active">
+      
+      <input class="md-nav__toggle md-toggle" type="checkbox" id="__toc">
+      
+      
+        
+      
+      
+        <label class="md-nav__link md-nav__link--active" for="__toc">
+          
+  
+  <span class="md-ellipsis">
+    DWMS – Feature 15: Tenant CRUD
+  </span>
+  
+
+          <span class="md-nav__icon md-icon"></span>
+        </label>
+      
+      <a href="./" class="md-nav__link md-nav__link--active">
+        
+  
+  <span class="md-ellipsis">
+    DWMS – Feature 15: Tenant CRUD
+  </span>
+  
+
+      </a>
+      
+        
+
+<nav class="md-nav md-nav--secondary" aria-label="Table of contents">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Table of contents
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#preliminary-tenancy-architecture-and-integration-contract-proposal" class="md-nav__link">
+    <span class="md-ellipsis">
+      Preliminary Tenancy Architecture and Integration Contract Proposal
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#1-introduction" class="md-nav__link">
+    <span class="md-ellipsis">
+      1. Introduction
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#2-tenancy-background" class="md-nav__link">
+    <span class="md-ellipsis">
+      2. Tenancy background
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#3-first-major-milestone-agreed-architecture-and-integration-contract" class="md-nav__link">
+    <span class="md-ellipsis">
+      3. First major milestone: agreed architecture and integration contract
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="3. First major milestone: agreed architecture and integration contract">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#31-tenant-and-membership-erd" class="md-nav__link">
+    <span class="md-ellipsis">
+      3.1 Tenant and membership ERD
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#32-jwt-claims-and-authentication-integration" class="md-nav__link">
+    <span class="md-ellipsis">
+      3.2 JWT claims and authentication integration
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#33-rbac-permission-matrix" class="md-nav__link">
+    <span class="md-ellipsis">
+      3.3 RBAC permission matrix
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#34-tenant-context-propagation" class="md-nav__link">
+    <span class="md-ellipsis">
+      3.4 Tenant-context propagation
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#35-api-contracts" class="md-nav__link">
+    <span class="md-ellipsis">
+      3.5 API contracts
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#36-cross-tenant-isolation-test-strategy" class="md-nav__link">
+    <span class="md-ellipsis">
+      3.6 Cross-tenant isolation test strategy
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#4-scope-and-responsibilities" class="md-nav__link">
+    <span class="md-ellipsis">
+      4. Scope and responsibilities
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="4. Scope and responsibilities">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#41-feature-15-scope" class="md-nav__link">
+    <span class="md-ellipsis">
+      4.1 Feature 15 scope
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#42-group-coordination" class="md-nav__link">
+    <span class="md-ellipsis">
+      4.2 Group coordination
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#43-work-independently-then-integrate" class="md-nav__link">
+    <span class="md-ellipsis">
+      4.3 Work independently, then integrate
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#5-proposed-implementation-and-documentation-sequence" class="md-nav__link">
+    <span class="md-ellipsis">
+      5. Proposed implementation and documentation sequence
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#6-security-and-design-considerations" class="md-nav__link">
+    <span class="md-ellipsis">
+      6. Security and design considerations
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#7-open-decisions-and-acceptance-criteria" class="md-nav__link">
+    <span class="md-ellipsis">
+      7. Open decisions and acceptance criteria
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#8-document-status" class="md-nav__link">
+    <span class="md-ellipsis">
+      8. Document status
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#9-related" class="md-nav__link">
+    <span class="md-ellipsis">
+      9. Related
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+      
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+  </ul>
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+            
+              
+              <div class="md-sidebar md-sidebar--secondary" data-md-component="sidebar" data-md-type="toc" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+<nav class="md-nav md-nav--secondary" aria-label="Table of contents">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Table of contents
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#preliminary-tenancy-architecture-and-integration-contract-proposal" class="md-nav__link">
+    <span class="md-ellipsis">
+      Preliminary Tenancy Architecture and Integration Contract Proposal
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#1-introduction" class="md-nav__link">
+    <span class="md-ellipsis">
+      1. Introduction
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#2-tenancy-background" class="md-nav__link">
+    <span class="md-ellipsis">
+      2. Tenancy background
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#3-first-major-milestone-agreed-architecture-and-integration-contract" class="md-nav__link">
+    <span class="md-ellipsis">
+      3. First major milestone: agreed architecture and integration contract
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="3. First major milestone: agreed architecture and integration contract">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#31-tenant-and-membership-erd" class="md-nav__link">
+    <span class="md-ellipsis">
+      3.1 Tenant and membership ERD
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#32-jwt-claims-and-authentication-integration" class="md-nav__link">
+    <span class="md-ellipsis">
+      3.2 JWT claims and authentication integration
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#33-rbac-permission-matrix" class="md-nav__link">
+    <span class="md-ellipsis">
+      3.3 RBAC permission matrix
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#34-tenant-context-propagation" class="md-nav__link">
+    <span class="md-ellipsis">
+      3.4 Tenant-context propagation
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#35-api-contracts" class="md-nav__link">
+    <span class="md-ellipsis">
+      3.5 API contracts
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#36-cross-tenant-isolation-test-strategy" class="md-nav__link">
+    <span class="md-ellipsis">
+      3.6 Cross-tenant isolation test strategy
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#4-scope-and-responsibilities" class="md-nav__link">
+    <span class="md-ellipsis">
+      4. Scope and responsibilities
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="4. Scope and responsibilities">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#41-feature-15-scope" class="md-nav__link">
+    <span class="md-ellipsis">
+      4.1 Feature 15 scope
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#42-group-coordination" class="md-nav__link">
+    <span class="md-ellipsis">
+      4.2 Group coordination
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#43-work-independently-then-integrate" class="md-nav__link">
+    <span class="md-ellipsis">
+      4.3 Work independently, then integrate
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#5-proposed-implementation-and-documentation-sequence" class="md-nav__link">
+    <span class="md-ellipsis">
+      5. Proposed implementation and documentation sequence
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#6-security-and-design-considerations" class="md-nav__link">
+    <span class="md-ellipsis">
+      6. Security and design considerations
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#7-open-decisions-and-acceptance-criteria" class="md-nav__link">
+    <span class="md-ellipsis">
+      7. Open decisions and acceptance criteria
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#8-document-status" class="md-nav__link">
+    <span class="md-ellipsis">
+      8. Document status
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#9-related" class="md-nav__link">
+    <span class="md-ellipsis">
+      9. Related
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+          
+          
+            <div class="md-content" data-md-component="content">
+              <article class="md-content__inner md-typeset">
+                
+                  
+
+  
+    <a href="https://github.com/sas-bergson/Distributed-Waste-Management-System/edit/main/docs/obj3/guides/01-tenant-guide.md" title="Edit this page" class="md-content__button md-icon">
+      
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M10 20H6V4h7v5h5v3.1l2-2V8l-6-6H6c-1.1 0-2 .9-2 2v16c0 1.1.9 2 2 2h4zm10.2-7c.1 0 .3.1.4.2l1.3 1.3c.2.2.2.6 0 .8l-1 1-2.1-2.1 1-1c.1-.1.2-.2.4-.2m0 3.9L14.1 23H12v-2.1l6.1-6.1z"/></svg>
+    </a>
+  
+  
+
+
+<h1 id="dwms-feature-15-tenant-crud">DWMS – Feature 15: Tenant CRUD<a class="headerlink" href="#dwms-feature-15-tenant-crud" title="Permanent link">&para;</a></h1>
+<h2 id="preliminary-tenancy-architecture-and-integration-contract-proposal">Preliminary Tenancy Architecture and Integration Contract Proposal<a class="headerlink" href="#preliminary-tenancy-architecture-and-integration-contract-proposal" title="Permanent link">&para;</a></h2>
+<table>
+<thead>
+<tr>
+<th>Item</th>
+<th>Details</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Project</td>
+<td>Distributed Waste Management System (DWMS)</td>
+</tr>
+<tr>
+<td>Group</td>
+<td>Group 3 – Tenancy</td>
+</tr>
+<tr>
+<td>Objective</td>
+<td>Objective 3 – Cloud service and multi-tenant access</td>
+</tr>
+<tr>
+<td>Feature</td>
+<td>15 – Tenant CRUD</td>
+</tr>
+<tr>
+<td>Role</td>
+<td>Documentation (DOC) and Implementation (IMP)</td>
+</tr>
+<tr>
+<td>Planned IMP branch</td>
+<td><code>feat/obj3/tenant-crud</code></td>
+</tr>
+<tr>
+<td>Planned DOC branch</td>
+<td><code>docs/obj3/tenant-guide</code></td>
+</tr>
+<tr>
+<td>Document status</td>
+<td>Preliminary proposal – for Group 3 review</td>
+</tr>
+<tr>
+<td>Version</td>
+<td>0.3</td>
+</tr>
+<tr>
+<td>Date</td>
+<td>14 December 2026</td>
+</tr>
+</tbody>
+</table>
+<blockquote>
+<p><strong>Status note:</strong> This document proposes the first major milestone: an agreed Tenancy Architecture &amp; Integration Contract. The ERD, JWT claims, authorization rules, propagation mechanism, API shapes, and test strategy below are design work to review and ratify. They are not claims about implemented behavior. Feature work proceeds in isolation using local labs and mocks; no team needs to wait for a dependency team to finish before starting.</p>
+</blockquote>
+<hr />
+<h2 id="1-introduction">1. Introduction<a class="headerlink" href="#1-introduction" title="Permanent link">&para;</a></h2>
+<p>DWMS is intended to serve multiple municipalities or districts through a shared platform. Feature 15, Tenant CRUD, manages tenant records and contributes to the tenant identity contract used by authenticated services. A tenant boundary is only effective when identity, membership, authorization, context propagation, and data-access enforcement work together.</p>
+<p>This proposal gives the Tenant CRUD, RBAC &amp; membership, tenant-isolation, and test contributors one contract to review. After agreement, the IMP and TEST members can build against deterministic local mocks, then integrate with dependency teams as their components become available. The DOC page will be revised after implementation to describe the actual behavior.</p>
+<h2 id="2-tenancy-background">2. Tenancy background<a class="headerlink" href="#2-tenancy-background" title="Permanent link">&para;</a></h2>
+<p>A <strong>tenant</strong> is an organizational boundary, such as a municipality or district, whose users and operational data must be separated from other tenants. A <strong>membership</strong> associates a user identity with a tenant and a role. Tenant CRUD owns tenant lifecycle operations; Feature 16 owns membership and role policy; Feature 17 proves that services enforce tenant boundaries. Tenant CRUD alone does not provide complete isolation.</p>
+<p>The system must derive authorization context from verified authentication and server-side membership/policy. A client-supplied tenant ID is a selector at most; it is never proof of access. Each service must scope its own records and operations using the trusted context.</p>
+<h2 id="3-first-major-milestone-agreed-architecture-and-integration-contract">3. First major milestone: agreed architecture and integration contract<a class="headerlink" href="#3-first-major-milestone-agreed-architecture-and-integration-contract" title="Permanent link">&para;</a></h2>
+<p>The first milestone is a reviewable, versioned agreement on the six items below. Record decisions and owners before interfaces are considered stable. Unknowns remain explicit rather than becoming accidental implementation commitments.</p>
+<h3 id="31-tenant-and-membership-erd">3.1 Tenant and membership ERD<a class="headerlink" href="#31-tenant-and-membership-erd" title="Permanent link">&para;</a></h3>
+<p>Proposed logical model (physical ownership and schema are to be agreed):</p>
+<pre class="mermaid"><code>erDiagram
+  USER ||--o{ MEMBERSHIP : holds
+  TENANT ||--o{ MEMBERSHIP : includes
+  TENANT {
+    uuid id PK
+    string name
+    string slug
+    string status
+    datetime created_at
+    datetime updated_at
+  }
+  MEMBERSHIP {
+    uuid id PK
+    uuid tenant_id FK
+    string user_id
+    string role
+    string status
+    datetime created_at
+    datetime updated_at
+  }
+  USER {
+    string id PK
+  }</code></pre>
+<p>This is a conceptual ERD, not a finalized schema. Agree whether <code>USER</code> is an external identity reference or a locally owned entity; whether a user may have memberships in multiple tenants; uniqueness constraints for tenant slug and <code>(tenant_id, user_id)</code>; membership invitation/disabled states; and tenant deletion versus deactivation. Do not introduce cross-service database foreign keys: service ownership and cross-service calls must follow the DWMS service-boundary rules.</p>
+<h3 id="32-jwt-claims-and-authentication-integration">3.2 JWT claims and authentication integration<a class="headerlink" href="#32-jwt-claims-and-authentication-integration" title="Permanent link">&para;</a></h3>
+<p>Feature 12 owns login and token issuance. Tenant consumers need a verified user subject and a defined way to resolve the active tenant and membership. Candidate claims for review:</p>
+<table>
+<thead>
+<tr>
+<th>Claim</th>
+<th>Proposed meaning</th>
+<th>Decision needed</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>sub</code></td>
+<td>Stable authenticated user identifier</td>
+<td>Confirm issuer and identifier stability</td>
+</tr>
+<tr>
+<td><code>iss</code>, <code>aud</code>, <code>exp</code></td>
+<td>Standard issuer, audience, and expiry validation</td>
+<td>Confirm values and validation policy with gateway</td>
+</tr>
+<tr>
+<td><code>tenant_id</code></td>
+<td>Active tenant context, if tokens are tenant-scoped</td>
+<td>Decide single active tenant per token vs. membership lookup/selection</td>
+</tr>
+<tr>
+<td><code>roles</code> / <code>scope</code></td>
+<td>Authorization input, if included in token</td>
+<td>Define source of truth, freshness, and revocation behavior with RBAC</td>
+</tr>
+</tbody>
+</table>
+<p>These are proposals, not an instruction to place all membership data in a token. Avoid trusting unsigned or unvalidated claims, and avoid long-lived role claims that remain effective after membership revocation. Until Feature 12 supplies a usable contract, Tenant CRUD can use a local mock verifier that emits documented synthetic identities and claim cases.</p>
+<h3 id="33-rbac-permission-matrix">3.3 RBAC permission matrix<a class="headerlink" href="#33-rbac-permission-matrix" title="Permanent link">&para;</a></h3>
+<p>Feature 16 owns final role names and policy. This initial matrix identifies decisions to ratify; it intentionally does not assign unapproved permissions.</p>
+<table>
+<thead>
+<tr>
+<th>Action</th>
+<th style="text-align: right;">Platform administrator</th>
+<th style="text-align: right;">Tenant administrator</th>
+<th style="text-align: right;">Tenant member</th>
+<th style="text-align: right;">Unauthenticated</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Create tenant</td>
+<td style="text-align: right;">TBD</td>
+<td style="text-align: right;">TBD</td>
+<td style="text-align: right;">No (proposed)</td>
+<td style="text-align: right;">No</td>
+</tr>
+<tr>
+<td>List tenants</td>
+<td style="text-align: right;">TBD</td>
+<td style="text-align: right;">Own tenant(s) only (proposed)</td>
+<td style="text-align: right;">Own tenant(s) only (proposed)</td>
+<td style="text-align: right;">No</td>
+</tr>
+<tr>
+<td>Read tenant detail</td>
+<td style="text-align: right;">TBD</td>
+<td style="text-align: right;">Own tenant (proposed)</td>
+<td style="text-align: right;">Own tenant (proposed)</td>
+<td style="text-align: right;">No</td>
+</tr>
+<tr>
+<td>Update tenant metadata</td>
+<td style="text-align: right;">TBD</td>
+<td style="text-align: right;">TBD</td>
+<td style="text-align: right;">No (proposed)</td>
+<td style="text-align: right;">No</td>
+</tr>
+<tr>
+<td>Deactivate/delete tenant</td>
+<td style="text-align: right;">TBD</td>
+<td style="text-align: right;">TBD</td>
+<td style="text-align: right;">No (proposed)</td>
+<td style="text-align: right;">No</td>
+</tr>
+<tr>
+<td>Manage memberships</td>
+<td style="text-align: right;">TBD</td>
+<td style="text-align: right;">TBD</td>
+<td style="text-align: right;">No (proposed)</td>
+<td style="text-align: right;">No</td>
+</tr>
+</tbody>
+</table>
+<p>For every operation, specify role, tenant scope, and expected denial behavior. Decide whether unauthorized cross-tenant resource access returns <code>403</code> or a non-disclosing <code>404</code>, consistently with the API contract. The local lab can mock policy decisions while the matrix is under review.</p>
+<h3 id="34-tenant-context-propagation">3.4 Tenant-context propagation<a class="headerlink" href="#34-tenant-context-propagation" title="Permanent link">&para;</a></h3>
+<p>Proposed trust flow:</p>
+<pre class="mermaid"><code>sequenceDiagram
+  participant C as Client
+  participant G as Gateway
+  participant A as Auth/RBAC boundary
+  participant S as Tenant-aware service
+  C-&gt;&gt;G: Request + access token
+  G-&gt;&gt;G: Verify token; derive trusted identity
+  G-&gt;&gt;A: Resolve membership and permission (contract TBD)
+  A--&gt;&gt;G: Authorized tenant context (contract TBD)
+  G-&gt;&gt;S: Forward request with trusted context
+  S-&gt;&gt;S: Scope operation to tenant; reject missing/invalid context
+  S--&gt;&gt;G: Tenant-scoped result
+  G--&gt;&gt;C: Response</code></pre>
+<p>Agree the internal propagation mechanism (for example, signed internal claims or authenticated gateway headers), its integrity protections, and how services distinguish trusted context from client headers. Specify propagation for HTTP, queued jobs, events, retries, and scheduled work. Services must fail closed when tenant context is required but missing or invalid, and must not query another service's private database.</p>
+<h3 id="35-api-contracts">3.5 API contracts<a class="headerlink" href="#35-api-contracts" title="Permanent link">&para;</a></h3>
+<p>Feature 15 is assigned to the API Gateway in <code>SUB_MODULES.md</code> and depends on Feature 12. The concrete public paths and ownership boundary still require agreement. Proposed operation set:</p>
+<table>
+<thead>
+<tr>
+<th>Operation</th>
+<th>Contract decisions</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Create tenant</td>
+<td>Permission, required fields, normalization, uniqueness, response and duplicate error</td>
+</tr>
+<tr>
+<td>List tenants</td>
+<td>Visibility scope, pagination, filtering, sort order</td>
+</tr>
+<tr>
+<td>Read tenant</td>
+<td>ID format, scope, not-found/non-disclosure behavior</td>
+</tr>
+<tr>
+<td>Update tenant</td>
+<td>Mutable fields, concurrency behavior, validation</td>
+</tr>
+<tr>
+<td>Deactivate tenant</td>
+<td>Whether supported, lifecycle consequences, reversibility and audit</td>
+</tr>
+<tr>
+<td>Membership operations</td>
+<td>Owned by Feature 16 unless explicitly agreed otherwise</td>
+</tr>
+</tbody>
+</table>
+<p>The OpenAPI document should be added under <code>docs/api/</code> once the teams ratify paths, schemas, errors, and security scheme. Do not publish speculative request examples as a live client contract. API errors should be consistent and must not reveal other tenants' data.</p>
+<h3 id="36-cross-tenant-isolation-test-strategy">3.6 Cross-tenant isolation test strategy<a class="headerlink" href="#36-cross-tenant-isolation-test-strategy" title="Permanent link">&para;</a></h3>
+<p>Feature 17 owns the isolation proof; Feature 15 TEST owns CRUD behavior coverage. Agree a shared fixture and threat-case set. At minimum test:</p>
+<ul>
+<li>Tenant A cannot list, read, update, deactivate, or infer Tenant B records by changing path, query, body, or header identifiers.</li>
+<li>Missing, malformed, expired, wrong-audience, or invalidly signed credentials are rejected.</li>
+<li>A valid user without a membership, with a disabled membership, or with an insufficient role is denied.</li>
+<li>Tenant context is preserved through downstream calls, events, background jobs, retries, and nested-resource access.</li>
+<li>Create/update validation cannot reassign records to another tenant or overwrite server-derived identity.</li>
+<li>Tests include both expected denial and checks that no data mutation or side effect occurred.</li>
+</ul>
+<p>Run fast unit/contract tests against deterministic mocks during isolated development. Once dependency services are available, run integration tests against their real interfaces; run the cross-service isolation suite in CI before declaring multi-tenant deployment safe. A mock-only pass is not proof of integration compatibility or isolation.</p>
+<h2 id="4-scope-and-responsibilities">4. Scope and responsibilities<a class="headerlink" href="#4-scope-and-responsibilities" title="Permanent link">&para;</a></h2>
+<h3 id="41-feature-15-scope">4.1 Feature 15 scope<a class="headerlink" href="#41-feature-15-scope" title="Permanent link">&para;</a></h3>
+<p>Tenant record CRUD and its agreed API behavior, validation, lifecycle, persistence boundary, and contract documentation. Feature 15 does not by itself implement authentication, membership policy, or isolation guards inside every data-owning service.</p>
+<h3 id="42-group-coordination">4.2 Group coordination<a class="headerlink" href="#42-group-coordination" title="Permanent link">&para;</a></h3>
+<table>
+<thead>
+<tr>
+<th>Partner</th>
+<th>We need / coordinate</th>
+<th>They can expect from Tenant CRUD</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Feature 12 – JWT</td>
+<td>Token issuer, claims, validation and identity contract when ready</td>
+<td>Proposed context requirements; local mock integration while their implementation proceeds</td>
+</tr>
+<tr>
+<td>Feature 16 – RBAC &amp; membership</td>
+<td>Membership ERD, role vocabulary, permission matrix and policy interface</td>
+<td>Tenant lifecycle and API proposals for policy alignment; mockable authorization boundary</td>
+</tr>
+<tr>
+<td>Feature 17 – isolation proof</td>
+<td>Threat cases, trusted-context contract and CI expectations</td>
+<td>Stable proposed identifiers and request semantics; early mock-backed behavior to target</td>
+</tr>
+<tr>
+<td>Feature 15 TEST</td>
+<td>Acceptance cases and expected error behavior</td>
+<td>Contract proposal, deterministic mock lab, and updates as decisions change</td>
+</tr>
+<tr>
+<td>Other service teams</td>
+<td>Tenant-context input and ownership expectations when available</td>
+<td>Proposed propagation contract and later integration support</td>
+</tr>
+</tbody>
+</table>
+<h3 id="43-work-independently-then-integrate">4.3 Work independently, then integrate<a class="headerlink" href="#43-work-independently-then-integrate" title="Permanent link">&para;</a></h3>
+<p>No contributor is expected to wait for a dependency team to finish. Build a local lab with mock authentication, membership/policy, and downstream interfaces as needed. Keep mock data fictional, deterministic, and clearly separated from production code. Share the draft contract while implementation proceeds. When dependencies are ready, compare actual interfaces with the mock assumptions, adapt the integration, remove test-only shortcuts, and run joint contract and isolation checks.</p>
+<h2 id="5-proposed-implementation-and-documentation-sequence">5. Proposed implementation and documentation sequence<a class="headerlink" href="#5-proposed-implementation-and-documentation-sequence" title="Permanent link">&para;</a></h2>
+<ol>
+<li>Review and agree the six architecture-contract areas in Section 3; record decisions, owners, and unresolved questions.</li>
+<li>Create the local lab and mocks from the proposed contract; begin CRUD implementation and tests without waiting for dependencies.</li>
+<li>Evolve API and implementation with review feedback; keep mock assumptions versioned and reproducible.</li>
+<li>Integrate with JWT, RBAC, and tenant-aware services when available; resolve contract mismatches with the owning teams.</li>
+<li>Execute CRUD, integration, and cross-tenant isolation suites; address failures before claiming the tenancy milestone complete.</li>
+<li>Update this document after implementation with actual schemas, OpenAPI links, configuration, commands, observed errors, and test results. Mark stable only after review and CI validation.</li>
+</ol>
+<h2 id="6-security-and-design-considerations">6. Security and design considerations<a class="headerlink" href="#6-security-and-design-considerations" title="Permanent link">&para;</a></h2>
+<ul>
+<li>Authenticate and authorize administrative operations server-side.</li>
+<li>Treat tenant identifiers supplied by clients as untrusted input.</li>
+<li>Scope reads and writes at the service that owns the data.</li>
+<li>Define membership revocation and token freshness behavior.</li>
+<li>Preserve trusted tenant context across asynchronous boundaries.</li>
+<li>Audit privileged lifecycle and membership changes according to the agreed platform policy.</li>
+<li>Keep synthetic examples free of credentials and real personal data.</li>
+</ul>
+<h2 id="7-open-decisions-and-acceptance-criteria">7. Open decisions and acceptance criteria<a class="headerlink" href="#7-open-decisions-and-acceptance-criteria" title="Permanent link">&para;</a></h2>
+<table>
+<thead>
+<tr>
+<th>Decision</th>
+<th>Owner(s) to agree</th>
+<th>Acceptance evidence</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Tenant/membership ownership, fields, constraints and lifecycle</td>
+<td>Tenant CRUD + RBAC</td>
+<td>Reviewed ERD and schema ownership statement</td>
+</tr>
+<tr>
+<td>JWT tenant selection and claim freshness</td>
+<td>JWT + Gateway + RBAC</td>
+<td>Claim/validation contract and mock cases</td>
+</tr>
+<tr>
+<td>Role vocabulary and permissions</td>
+<td>RBAC + Tenant CRUD</td>
+<td>Completed permission matrix with denial semantics</td>
+</tr>
+<tr>
+<td>Trusted context transport and async propagation</td>
+<td>Gateway + service teams + isolation</td>
+<td>Written propagation contract and missing-context behavior</td>
+</tr>
+<tr>
+<td>Public paths, schemas, errors and pagination</td>
+<td>Tenant CRUD + TEST</td>
+<td>Reviewed OpenAPI contract and acceptance cases</td>
+</tr>
+<tr>
+<td>Isolation test ownership and CI gate</td>
+<td>Isolation + TEST + service teams</td>
+<td>Cross-tenant test plan and passing integration evidence</td>
+</tr>
+</tbody>
+</table>
+<h2 id="8-document-status">8. Document status<a class="headerlink" href="#8-document-status" title="Permanent link">&para;</a></h2>
+<p><strong>Preliminary Tenancy Architecture &amp; Integration Contract Proposal – For Group 3 review.</strong> This is the first milestone, not the final post-implementation guide. Until decisions are ratified, all proposed fields and behaviors remain provisional. Implementation-specific documentation will be completed after integration and verification.</p>
+<h2 id="9-related">9. Related<a class="headerlink" href="#9-related" title="Permanent link">&para;</a></h2>
+<ul>
+<li>Group 3 member assignments: <code>GROUP-THREE-MEMBERS.md</code> (repository root).</li>
+<li>Feature catalogue – Group 3: Tenancy: <code>SUB_MODULES.md</code> (repository root).</li>
+<li>DWMS Objective 3: <code>README.md</code> (repository root).</li>
+<li><a href="../../../CONTRIBUTING-docs/">DWMS documentation contribution policy</a>.</li>
+<li>Documentation writing workflow: <code>.github/WritingDocs.md</code> (repository root).</li>
+</ul>
+
+
+
+
+
+
+
+
+
+
+
+
+                
+              </article>
+            </div>
+          
+          
+<script>var target=document.getElementById(location.hash.slice(1));target&&target.name&&(target.checked=target.name.startsWith("__tabbed_"))</script>
+        </div>
+        
+          <button type="button" class="md-top md-icon" data-md-component="top" hidden>
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M13 20h-2V8l-5.5 5.5-1.42-1.42L12 4.16l7.92 7.92-1.42 1.42L13 8z"/></svg>
+  Back to top
+</button>
+        
+      </main>
+      
+        <footer class="md-footer">
+  
+  <div class="md-footer-meta md-typeset">
+    <div class="md-footer-meta__inner md-grid">
+      <div class="md-copyright">
+  
+  
+    Made with
+    <a href="https://squidfunk.github.io/mkdocs-material/" target="_blank" rel="noopener">
+      Material for MkDocs
+    </a>
+  
+</div>
+      
+    </div>
+  </div>
+</footer>
+      
+    </div>
+    <div class="md-dialog" data-md-component="dialog">
+      <div class="md-dialog__inner md-typeset"></div>
+    </div>
+    
+    
+    <script id="__config" type="application/json">{"base": "../../..", "features": ["navigation.sections", "navigation.top", "content.code.copy", "content.action.edit"], "search": "../../../assets/javascripts/workers/search.6ce7567c.min.js", "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}}</script>
+    
+    
+      <script src="../../../assets/javascripts/bundle.88dd0f4e.min.js"></script>
+      
+    
+  </body>
+</html>
