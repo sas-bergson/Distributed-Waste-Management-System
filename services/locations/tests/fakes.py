@@ -5,6 +5,7 @@ import uuid
 from datetime import UTC, datetime, timedelta
 from uuid import UUID
 
+from app.idempotency import IdempotencyInProgress, IdempotencyKeyReuse, same_fingerprint
 from app.repository import NewReport, ReportFilters
 from app.schemas import Report, Reporter, ReportStatus
 
@@ -13,6 +14,10 @@ class InMemoryReportRepository:
     def __init__(self) -> None:
         self.rows: dict[UUID, tuple[str, Report]] = {}  # id -> (tenant_id, report)
         self.database_up = True
+        # (tenant, reporter, key) -> (fingerprint, report_id, expires_at)
+        self.keys: dict[tuple[str, str, str], tuple[str, UUID, datetime]] = {}
+        self.clock_skew = timedelta(0)  # tests move time forward to expire keys
+        self.first_attempt_running = False  # simulates a concurrent in-flight request
         # Strictly increasing timestamps, like distinct inserts in the database
         self._clock = (
             datetime(2026, 11, 1, tzinfo=UTC) + timedelta(seconds=i) for i in itertools.count()
@@ -39,6 +44,34 @@ class InMemoryReportRepository:
         )
         self.rows[report.id] = (new.tenant_id, report)
         return report
+
+    def create_idempotent(
+        self, new: NewReport, key: str, fingerprint: str, ttl_seconds: int, lock_timeout_ms: int
+    ) -> tuple[Report, bool]:
+        if self.first_attempt_running:
+            raise IdempotencyInProgress
+        now = datetime.now(UTC) + self.clock_skew
+        slot = (new.tenant_id, new.reporter_id, key)
+        stored = self.keys.get(slot)
+        if stored is not None and stored[2] <= now:
+            del self.keys[slot]  # expired keys are as good as absent
+            stored = None
+        if stored is not None:
+            if not same_fingerprint(stored[0], fingerprint):
+                raise IdempotencyKeyReuse
+            replayed = self.get(stored[1], new.tenant_id)
+            assert replayed is not None
+            return replayed, True
+        report = self.create(new)
+        self.keys[slot] = (fingerprint, report.id, now + timedelta(seconds=ttl_seconds))
+        return report, False
+
+    def purge_expired_idempotency_keys(self, batch: int = 1000) -> int:
+        now = datetime.now(UTC) + self.clock_skew
+        expired = [slot for slot, v in self.keys.items() if v[2] <= now][:batch]
+        for slot in expired:
+            del self.keys[slot]
+        return len(expired)
 
     def get(self, report_id: UUID, tenant_id: str | None) -> Report | None:
         found = self.rows.get(report_id)

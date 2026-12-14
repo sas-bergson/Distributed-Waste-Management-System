@@ -6,8 +6,9 @@ from enum import StrEnum
 from typing import Annotated, TypeVar
 from uuid import UUID
 
-from fastapi import APIRouter, Header, Query, Response
+from fastapi import APIRouter, Header, Query, Request, Response
 
+from app import idempotency
 from app.auth import CurrentUser, Principal
 from app.config import get_settings
 from app.problems import ProblemError, forbidden, invalid, not_found
@@ -64,8 +65,11 @@ def _parse_bbox(raw: str | None) -> BBox | None:
 
 @router.post("", status_code=201)
 def create_report(
-    body: ReportCreate, user: CurrentUser, repo: Repository, response: Response
+    body: ReportCreate, user: CurrentUser, repo: Repository, request: Request, response: Response
 ) -> Report:
+    settings = get_settings()
+    # Validate the key before doing any work, so a malformed header costs nothing
+    key = idempotency.read_key(request, required=settings.idempotency_required)
     now = datetime.now(UTC)
     observed_at = body.observed_at or now
     if observed_at.tzinfo is None:
@@ -74,28 +78,46 @@ def create_report(
     if observed_at > now + skew:
         raise invalid("observed_at", "must not be in the future")
 
-    report = repo.create(
-        NewReport(
-            tenant_id=user.tenant_id,
-            latitude=body.latitude,
-            longitude=body.longitude,
-            accuracy_m=body.accuracy_m,
-            location_source=body.location_source,
-            amount_bucket=body.amount_bucket,
-            waste_type=body.waste_type,
-            description=body.description,
-            reporter_id=user.sub,  # from the token, never from the body
-            reporter_role=ReporterRole(user.role.value),
-            observed_at=observed_at,
-        )
+    new = NewReport(
+        tenant_id=user.tenant_id,
+        latitude=body.latitude,
+        longitude=body.longitude,
+        accuracy_m=body.accuracy_m,
+        location_source=body.location_source,
+        amount_bucket=body.amount_bucket,
+        waste_type=body.waste_type,
+        description=body.description,
+        reporter_id=user.sub,  # from the token, never from the body
+        reporter_role=ReporterRole(user.role.value),
+        observed_at=observed_at,
     )
+    replayed = False
+    if key is None:
+        report = repo.create(new)
+    else:
+        try:
+            report, replayed = repo.create_idempotent(
+                new,
+                key,
+                idempotency.fingerprint(body),
+                settings.idempotency_ttl_seconds,
+                settings.idempotency_lock_timeout_ms,
+            )
+        except idempotency.IdempotencyKeyReuse:
+            raise idempotency.reuse_problem() from None
+        except idempotency.IdempotencyInProgress:
+            raise idempotency.in_progress_problem() from None
+    # Never log the key itself: it is a client secret-ish token; the report id is enough to trace
     log.info(
-        "report created id=%s tenant=%s role=%s source=%s",
+        "report %s id=%s tenant=%s role=%s source=%s",
+        "replayed" if replayed else "created",
         report.id,
         user.tenant_id,
         user.role.value,
         report.location_source.value,
     )
+    if replayed:
+        response.headers[idempotency.REPLAYED_HEADER] = "true"
     response.headers["Location"] = f"/reports/{report.id}"
     response.headers["ETag"] = _etag(report.version)
     return report

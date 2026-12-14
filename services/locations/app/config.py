@@ -29,6 +29,13 @@ class Settings(BaseSettings):
     jwt_audience: str = "dwms-microservices"
     jwt_leeway_seconds: int = 30
 
+    # Feature 20 (Idempotency-Key on POST /reports)
+    idempotency_ttl_seconds: int = Field(default=86_400, ge=60, le=2_592_000)
+    # Offline-sync clients must send a key; refuse keyless creates when this is on
+    idempotency_required: bool = False
+    # How long a retry waits for the first attempt to finish before answering 409
+    idempotency_lock_timeout_ms: int = Field(default=5_000, ge=100, le=60_000)
+
     @field_validator("database_url")
     @classmethod
     def use_psycopg_driver(cls, url: str) -> str:

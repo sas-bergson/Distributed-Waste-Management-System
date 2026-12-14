@@ -7,6 +7,7 @@ from sqlalchemy import (
     CheckConstraint,
     DateTime,
     Float,
+    ForeignKeyConstraint,
     Index,
     Integer,
     MetaData,
@@ -61,3 +62,31 @@ class WasteReportRow(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     version: Mapped[int] = mapped_column(Integer, server_default=text("1"))
+
+
+class IdempotencyKeyRow(Base):
+    """A client retry key. Lives and dies with the report it created (see Feature 20 docs)."""
+
+    __tablename__ = "idempotency_keys"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["report_id"],
+            [f"{get_settings().db_schema}.waste_reports.id"],
+            name="fk_idempotency_keys_report",
+            ondelete="CASCADE",
+            deferrable=True,
+            initially="DEFERRED",
+        ),
+        CheckConstraint("char_length(key) BETWEEN 1 AND 128", name="ck_idempotency_keys_key"),
+        CheckConstraint("char_length(fingerprint) = 64", name="ck_idempotency_keys_fp"),
+        Index("ix_idempotency_keys_expires", "expires_at"),
+        Index("ix_idempotency_keys_report", "report_id"),
+    )
+
+    tenant_id: Mapped[str] = mapped_column(String(100), primary_key=True)
+    reporter_id: Mapped[str] = mapped_column(String(100), primary_key=True)
+    key: Mapped[str] = mapped_column(String(128), primary_key=True)
+    fingerprint: Mapped[str] = mapped_column(String(64))
+    report_id: Mapped[uuid.UUID] = mapped_column(Uuid)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
