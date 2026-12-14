@@ -1,0 +1,4 @@
+dist
+pnpm-lock.yaml
+src/palette/palette.snapshot.json
+src/features/map/districts.json

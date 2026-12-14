@@ -1,0 +1,122 @@
+@import 'tailwindcss';
+
+/* Interface colours only. Waste amounts and road conditions come from palette.json. */
+@theme {
+  --font-sans: 'Segoe UI', system-ui, sans-serif;
+  --color-ink: #14211f;
+  --color-soft: #4d5f5c;
+  --color-line: #d3dcda;
+  --color-edge: #82918e;
+  --color-panel: #f3f6f5;
+  --color-petrol: #0b3f47;
+  --color-act: #0b5f6b;
+  --color-late: #b3300f;
+  --color-late-bg: #fdebe5;
+}
+
+/* Light only: the palette's contrast is checked against a light base map. */
+:root {
+  color-scheme: light;
+}
+body {
+  margin: 0;
+  background: #fff;
+  color: var(--color-ink);
+  font-family: var(--font-sans);
+}
+button:not(:disabled),
+select,
+summary,
+label:has(input[type='checkbox']) {
+  cursor: pointer;
+}
+:focus-visible {
+  outline: 3px solid var(--color-act);
+  outline-offset: 2px;
+}
+
+@utility btn {
+  min-height: 44px;
+  padding: 6px 14px;
+  border: 1px solid var(--color-edge);
+  border-radius: 6px;
+  background: #fff;
+  font-weight: 600;
+  &:hover:not(:disabled) {
+    background: var(--color-panel);
+  }
+  &:disabled {
+    color: var(--color-soft);
+    border-color: var(--color-line);
+  }
+}
+@utility btn-main {
+  background: var(--color-act);
+  border-color: var(--color-act);
+  color: #fff;
+  &:hover:not(:disabled) {
+    background: var(--color-petrol);
+  }
+  &:disabled {
+    background: var(--color-panel);
+  }
+}
+@utility field {
+  min-height: 44px;
+  width: 100%;
+  padding: 6px 10px;
+  border: 1px solid var(--color-edge);
+  border-radius: 6px;
+  background: #fff;
+  font-size: 16px;
+}
+@utility link {
+  color: var(--color-act);
+  font-weight: 600;
+  text-decoration: underline;
+}
+
+/* Markers are placed by MapLibre, outside React. */
+.marker {
+  display: grid;
+  justify-items: center;
+  padding: 4px;
+  background: none;
+  border: 0;
+}
+.marker[aria-pressed='true'] {
+  outline: 3px solid var(--color-ink);
+  outline-offset: 0;
+  border-radius: 6px;
+}
+.marker .requested {
+  position: absolute;
+  top: -3px;
+  right: -3px;
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  background: var(--color-petrol);
+  border: 2px solid #fff;
+}
+.district {
+  color: var(--color-soft);
+  font-size: 13px;
+  font-weight: 700;
+  pointer-events: none;
+}
+.maplibregl-ctrl-group button {
+  width: 44px !important;
+  height: 44px !important;
+}
+@media (prefers-reduced-motion: reduce) {
+  * {
+    animation: none !important;
+    transition: none !important;
+  }
+}
+
+/* The street map has its own place names. */
+.basemap-street .district {
+  display: none;
+}
