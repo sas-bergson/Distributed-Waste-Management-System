@@ -19,4 +19,8 @@ Feature Documentation
 
 This section explains individual contributions to the Distributed Waste Management System.
 
-* Feature 7 – Faster and Safer Website Delivery: Explains the CDN and caching implementation, security headers, configuration files, and automated tests.
+Feature Documentation
+
+This section explains individual contributions to the Distributed Waste Management System.
+
+* Feature 7 – Faster and Safer Website Delivery: Learn how this feature improves website file delivery, applies caching rules, adds browser security protections, and tests the configuration.
