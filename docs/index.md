@@ -15,3 +15,8 @@ DWMS uses containerised services including gateway, locations, map, requests, re
 ## Documentation
 
 Documentation is organised into folders under `docs/`. Each feature team should maintain documentation relevant to its implementation.
+Feature Documentation
+
+This section explains individual contributions to the Distributed Waste Management System.
+
+* Feature 7 – Faster and Safer Website Delivery: Explains the CDN and caching implementation, security headers, configuration files, and automated tests.
