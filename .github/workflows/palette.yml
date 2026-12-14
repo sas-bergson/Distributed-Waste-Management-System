@@ -1,0 +1,54 @@
+# Palette gate (Feature 25).
+#
+# The palette is Objective 2's contract, so a change to it must pass two checks:
+# the unit tests, and the measured contrast evidence. The contrast script exits
+# non-zero when a colour pairing falls below its floor, so a regression fails the
+# run instead of being reviewed by eye.
+name: palette
+
+on:
+  push:
+    branches: ['**']
+    paths:
+      - services/map/**
+      - docs/map/**
+      - .github/workflows/palette.yml
+  pull_request:
+    paths:
+      - services/map/**
+      - docs/map/**
+      - .github/workflows/palette.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: palette-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  palette:
+    name: palette tests and contrast gate
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out the branch
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: pip
+          cache-dependency-path: services/map/requirements-dev.txt
+
+      - name: Install dev dependencies (pytest, jsonschema)
+        run: python -m pip install -r services/map/requirements-dev.txt
+
+      - name: Palette unit tests
+        run: python -m pytest services/map/tests -q
+
+      - name: Contrast gate (WCAG 2.2 floors and colour-vision simulation)
+        run: python services/map/style/palette_contrast.py

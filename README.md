@@ -3,6 +3,8 @@
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 [![Contributions Welcome](https://img.shields.io/badge/contributions-welcome-brightgreen.svg)](CONTRIBUTING.md)
 [![Capstone Project](https://img.shields.io/badge/Capstone-Distributed%20Systems%20%26%20Cloud-blue)]()
+![DWMS Architecture](docs/assets/images/dwms-architecture.png)
+**Documentation:** [Browse the docs](https://sas-bergson-distributed-waste-management-system.readthedocs.io/en/latest/) · [Documentation contribution policy](docs/CONTRIBUTING-docs.md)
 
 > A cloud‑native, microservices‑based platform that **geolocates waste in real time**, renders it on a **color‑coded map** encoding waste volume and road accessibility, and exposes a **cloud service to view, update, and dispatch SPF collection requests** from any device.
 
@@ -128,7 +130,7 @@ Objective 2 requires a specific, documented palette. It encodes two independent 
 | Condition | Line style | Colour | Hex |
 |---------|---------|---------|---------|
 | Good / paved| Solid, 3 px | Dark green | #1B5E20 |
-| Degraded | Dashed, 3 px | Dark amber | #F57F17 |
+| Degraded | Dashed, 3 px | Dark amber | #C86A00 |
 | Unpaved / dirt track | Dotted, 3 px | Brown | #6D4C41 |
 | Impassable / blocked | Cross‑hatch overlay | Dark red | #B71C1C |
 
