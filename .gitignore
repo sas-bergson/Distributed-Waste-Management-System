@@ -40,3 +40,7 @@ uploads/
 .idea/
 .DS_Store
 Thumbs.db
+
+# --- Built documentation packs ----------------------------------------------
+# Made by scripts/build_map_pack.py; rebuild them, do not commit them.
+MAP-documentation-pack.*
