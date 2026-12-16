@@ -1,0 +1,386 @@
+﻿openapi: 3.1.0
+info:
+  title: DWMS Realtime Service API
+  version: 0.2.0
+  summary: Contract-first API for authenticated real-time updates
+  description: |
+    # Purpose
+
+    The Realtime Service keeps connected DWMS clients informed when an
+    authorised waste report, map item or SPF request changes. This contract
+    describes the HTTP endpoints used to obtain a short-lived connection
+    ticket, open a WebSocket connection and check service health.
+
+    # Feature ownership
+
+    Feature 36 owns the WebSocket hub: connection lifecycle, authentication
+    checks, tenant authorisation, subscriptions and delivery to connected
+    clients.
+
+    Feature 37 owns Redis event fan-out and replay across realtime replicas.
+    Redis carries event envelopes, not source-of-truth business records.
+    Each business service remains responsible for its own database and data.
+
+    # Authentication
+
+    A client first sends its access token to the ticket endpoint. The service
+    validates it with the Feature 12 identity provider and returns a short-lived,
+    single-use ticket. The client then uses that ticket for the WebSocket
+    upgrade. This avoids putting a long-lived access token in a WebSocket URL.
+
+    # Tenant isolation
+
+    The service derives tenant identity from verified claims and server-side
+    membership data. A client cannot select a tenant by sending an arbitrary
+    tenant_id. Subscriptions are checked against caller permissions before
+    they are accepted.
+
+    # Contract-first status
+
+    This is the starting contract for implementation and review. A documented
+    endpoint is not proof that its server-side implementation is complete.
+    Message delivery, Redis replay and browser integration must pass their
+    respective tests before production use.
+  license:
+    name: MIT
+    url: https://opensource.org/license/mit
+
+servers:
+  - url: /
+    description: Relative to the gateway or service base URL
+
+tags:
+  - name: Connection
+    description: Obtain a ticket and establish a real-time connection.
+  - name: Health
+    description: Check whether the service is alive and ready.
+
+paths:
+  /api/v1/realtime/tickets:
+    post:
+      tags: [Connection]
+      operationId: createRealtimeTicket
+      summary: Create a one-time WebSocket connection ticket
+      description: |
+        Exchange a valid Feature 12 access token for a short-lived,
+        single-use ticket. The ticket is bound to the authenticated user
+        and tenant memberships resolved by the service. Do not share it
+        or store it in application logs.
+
+        The client should connect promptly. The proposed default lifetime
+        is 30 seconds.
+      security:
+        - bearerAuth: []
+      responses:
+        '201':
+          description: Ticket created successfully.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TicketResponse'
+              examples:
+                created:
+                  value:
+                    ticket: "example_one_time_ticket_123456789"
+                    expires_in: 30
+        '401':
+          description: Access token is missing, invalid or expired.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                unauthenticated:
+                  value:
+                    code: UNAUTHENTICATED
+                    message: A valid access token is required.
+        '403':
+          description: The authenticated user has no permitted DWMS tenant membership.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '429':
+          description: Ticket request rate limit exceeded.
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying.
+              schema:
+                type: integer
+                minimum: 1
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '503':
+          description: The ticket store or required identity service is unavailable.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /api/v1/realtime/ws:
+    get:
+      tags: [Connection]
+      operationId: connectRealtimeWebSocket
+      summary: Open an authenticated WebSocket connection
+      description: |
+        Open a WebSocket connection using the one-time ticket returned by
+        POST /api/v1/realtime/tickets.
+
+        The browser or WebSocket library creates the standard upgrade headers.
+        The server validates the ticket before switching protocols. A
+        successful handshake returns HTTP 101.
+
+        After connection, the client sends subscribe and unsubscribe messages.
+        The server checks every requested topic against the tenant and role
+        permissions attached to the ticket. Clients must not provide a tenant
+        identifier to choose their data.
+
+        Message frames and event payloads are described in the Feature 36
+        service guide. Redis fan-out and replay are owned by Feature 37 and
+        are not implemented by this handshake.
+      security: []
+      parameters:
+        - name: ticket
+          in: query
+          required: true
+          description: Short-lived, single-use ticket from the ticket endpoint.
+          schema:
+            type: string
+            minLength: 20
+          example: "example_one_time_ticket_123456789"
+        - name: Upgrade
+          in: header
+          required: true
+          description: WebSocket upgrade request header, normally added by the client library.
+          schema:
+            type: string
+            const: websocket
+        - name: Connection
+          in: header
+          required: true
+          description: Must include the Upgrade token.
+          schema:
+            type: string
+            example: Upgrade
+        - name: Sec-WebSocket-Version
+          in: header
+          required: true
+          description: WebSocket protocol version.
+          schema:
+            type: string
+            const: '13'
+        - name: Sec-WebSocket-Key
+          in: header
+          required: true
+          description: Handshake key generated by the client library.
+          schema:
+            type: string
+            example: dGhlIHNhbXBsZSBub25jZQ==
+      responses:
+        '101':
+          description: WebSocket connection established.
+          headers:
+            Upgrade:
+              schema:
+                type: string
+                const: websocket
+            Connection:
+              schema:
+                type: string
+                example: Upgrade
+            Sec-WebSocket-Accept:
+              description: Server-generated handshake confirmation.
+              schema:
+                type: string
+                example: s3pPLMBiTxaQ9kYGzzhZRbK+xOo=
+        '400':
+          description: Missing ticket or malformed WebSocket handshake.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: Ticket is unknown, expired or has already been used.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                invalidTicket:
+                  value:
+                    code: INVALID_TICKET
+                    message: Obtain a new connection ticket and try again.
+        '403':
+          description: Origin or requested connection is not allowed.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '426':
+          description: The request did not ask to upgrade to WebSocket.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '429':
+          description: Connection or rate limit exceeded.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '503':
+          description: Realtime service is not ready to accept connections.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /healthz:
+    get:
+      tags: [Health]
+      operationId: getRealtimeLiveness
+      summary: Check whether the realtime process is alive
+      description: |
+        Liveness check for the process. It confirms that the service is
+        running. It must not fail only because Redis or another dependency
+        is temporarily unavailable.
+      security: []
+      responses:
+        '200':
+          description: The realtime process is alive.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HealthResponse'
+              example:
+                status: ok
+                service: realtime
+
+  /readyz:
+    get:
+      tags: [Health]
+      operationId: getRealtimeReadiness
+      summary: Check whether the realtime service can accept traffic
+      description: |
+        Readiness check for dependencies required to serve new connections.
+        The implementation should check the configured ticket store and the
+        Feature 12 signing-key source. A failed readiness check tells the
+        platform not to send new traffic to this replica; it does not mean
+        the process should restart.
+      security: []
+      responses:
+        '200':
+          description: Required dependencies are reachable.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReadinessResponse'
+              example:
+                status: ready
+        '503':
+          description: One or more required dependencies are unavailable.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReadinessError'
+              example:
+                status: not_ready
+                missing:
+                  - redis
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: Feature 12 access token. Validate signature, issuer, audience, expiry and required claims.
+
+  schemas:
+    TicketResponse:
+      type: object
+      additionalProperties: false
+      required: [ticket, expires_in]
+      properties:
+        ticket:
+          type: string
+          description: Opaque single-use ticket. Treat it as a secret.
+          minLength: 20
+        expires_in:
+          type: integer
+          description: Ticket lifetime in seconds.
+          minimum: 1
+          maximum: 120
+
+    HealthResponse:
+      type: object
+      additionalProperties: false
+      required: [status, service]
+      properties:
+        status:
+          type: string
+          const: ok
+        service:
+          type: string
+          const: realtime
+
+    ReadinessResponse:
+      type: object
+      additionalProperties: false
+      required: [status]
+      properties:
+        status:
+          type: string
+          const: ready
+
+    ReadinessError:
+      type: object
+      additionalProperties: false
+      required: [status, missing]
+      properties:
+        status:
+          type: string
+          const: not_ready
+        missing:
+          type: array
+          items:
+            type: string
+
+    ErrorResponse:
+      type: object
+      additionalProperties: false
+      required: [code, message]
+      properties:
+        code:
+          type: string
+          description: Stable machine-readable error code.
+        message:
+          type: string
+          description: Short explanation safe to show to the caller.
+
+x-dwms-feature:
+  id: 36
+  name: WebSocket Hub
+  objective: 3
+  owner:
+    name: FEUSTEU KENMOGNE JUNIOR ERWAN
+    github: KFJerwan
+    role: IMP
+  contract_first: true
+  deployment:
+    container: PS realtime
+    strategy: M-sticky
+    session_affinity: required
+  dependencies:
+    - feature: 12
+      name: JWT Login and Refresh
+  integration:
+    - feature: 37
+      name: Redis fanout and replay
+      responsibility: Cross-replica event distribution and replay; not the source of business records.
+  tenant_isolation:
+    rule: Tenant identity is derived from verified server-side identity and membership data.
+    client_supplied_tenant_id: forbidden
+
