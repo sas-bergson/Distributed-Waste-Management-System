@@ -1,36 +1,56 @@
 ﻿# Docker Compose Reference (`dwms`)
 
-Reference for the local `dwms` Docker Compose deployment (`#97`, commit `01e92a7`), covering services, profiles, healthchecks, persistence, networking, and key environment variables.
+Reference for the `dwms` Docker Compose configuration in `#97` (`docker-compose.yml` and `.env.example`), covering all 13 services, ports, dependencies, healthchecks, volumes, and environment variables.
 
-## Database Scope & Compose Architecture (`#97`)
+## Compose Runtime & Database Notes
 
-- **Isolated Compose databases & per-service `DATABASE_URL`:** Rather than a single shared database, Compose isolates data across dedicated PostgreSQL/PostGIS instances (`locations-db`, `requests-db`, `analytics-db`), with each service receiving its own `DATABASE_URL` pointing to its respective database host.
-- **`.env.example` vs. Compose runtime:** `.env.example` separates native `localhost` connection URLs (for running services directly on the host) from Compose's isolated service hostnames (`locations-db`, `requests-db`, `analytics-db`), rather than defining a single shared Postgres database.
-- **Scoped to PR #97:** This reference focuses on the `dwms` Compose stack in PR #97 (`01e92a7`) rather than the `dwms-net` layout in PR #145.
+- **Three isolated PostgreSQL + PostGIS containers:** `docker-compose.yml` defines dedicated database services (`locations-db`, `requests-db`, and `analytics-db`), and builds a service-specific `DATABASE_URL` for `locations`, `requests`, `analytics`, and `analytics-poller` using `LOCATIONS_POSTGRES_HOST`, `REQUESTS_POSTGRES_HOST`, and `ANALYTICS_POSTGRES_HOST`. None of the database containers publish host ports.
+- **Native development vs. Compose in `.env.example`:** `.env.example` provides `localhost` DSNs for `locations` and `requests` (`LOCATIONS_DATABASE_URL` and `REQUESTS_DATABASE_URL`), not for `analytics`. Meanwhile, `MQTT_HOST` (`mosquitto`) and `REDIS_HOST` (`redis`) in `.env.example` default to Compose service names (while `REDIS_URL` defaults to `redis://localhost:6379/0` and Compose overrides `REDIS_URL` with `REDIS_HOST` and `REDIS_PORT`).
 
 ## Services & Runtime Behavior
 
-| Service | Image / Override Var | Profile / Startup | Host Port | Healthcheck | Key Environment & Role |
-| --- | --- | --- | --- | --- | --- |
-| `gateway` | `GATEWAY_IMAGE` (pinned gateway image) | Application profile / depends on healthy dependencies | Published gateway port | Enabled | Uses `RS256` JWT signing/verification (key paths, key ID, issuer, audience, 15-min TTL) rather than a shared `JWT_SECRET` |
-| `locations` | `LOCATIONS_IMAGE` (pinned locations image) | Application profile / depends on `locations-db` healthy | Published locations port | Enabled | Own `DATABASE_URL` (`locations-db`), `AUTH_JWKS_URL=http://gateway:8080/.well-known/jwks.json`, `MAP_TILE_SOURCE_URL` (defaults to `localhost:8085`; container-local unless overridden), MQTT / SPF vars |
-| `requests` | `REQUESTS_IMAGE` (pinned requests image) | Application profile / depends on `requests-db` healthy | Published requests port | Enabled | Own `DATABASE_URL` (`requests-db`), auth / service integration vars |
-| `analytics` | `ANALYTICS_IMAGE` (pinned analytics image) | Application profile / depends on `analytics-db` healthy | Published analytics port | Enabled | Own `DATABASE_URL` (`analytics-db`), `AUTH_JWKS_URL=http://gateway:8080/.well-known/jwks.json` |
-| `analytics-poller` | Same analytics image (`ANALYTICS_IMAGE`) | Application profile / depends on `analytics-db` healthy | None (no host port) | Disabled | Runs migrations + poller loop; receives `ANALYTICS_LOCATIONS_TOKEN` passed as `LOCATIONS_TOKEN` |
-| `locations-db` | `postgis/postgis:16-3.4` | Infrastructure / always | Host DB port (as configured) | Enabled (`pg_isready`) | Dedicated PostGIS database for `locations` |
-| `requests-db` | `postgis/postgis:16-3.4` | Infrastructure / always | Host DB port (as configured) | Enabled (`pg_isready`) | Dedicated PostGIS database for `requests` |
-| `analytics-db` | `postgis/postgis:16-3.4` | Infrastructure / always | Host DB port (as configured) | Enabled (`pg_isready`) | Dedicated PostGIS database for `analytics` |
-| `redis` | `redis:7.4-alpine` | Infrastructure / always | Host Redis port (as configured) | Enabled (`redis-cli ping`) | Caching / ephemeral state |
-| `mosquitto` | `eclipse-mosquitto:2.0.20` | Infrastructure / always | Host MQTT port (as configured) | Enabled | MQTT broker for telemetry/messaging |
+### Application Services (`profile: application`)
+
+Application services are gated behind the `application` profile (`docker compose --profile application up`) and default to `dwms/<service>:local` images, overridable via environment variables:
+
+| Service | Default Image (Override Var) | Internal Port | Host Port | Depends On | Healthcheck |
+|---|---|---|---|---|---|
+| `gateway` | `dwms/gateway:local` (`GATEWAY_IMAGE`) | `8080` | `${GATEWAY_PORT:-8080}:8080` | `locations`, `map`, `requests`, `realtime` (healthy) | HTTP `/healthz` |
+| `locations` | `dwms/locations:local` (`LOCATIONS_IMAGE`) | `8001` | None | `locations-db`, `mosquitto` (healthy) | HTTP `/healthz` |
+| `map` | `dwms/map:local` (`MAP_IMAGE`) | `8002` | None | `redis` (healthy) | HTTP `/healthz` |
+| `requests` | `dwms/requests:local` (`REQUESTS_IMAGE`) | `8003` | None | `requests-db` (healthy) | HTTP `/healthz` |
+| `analytics` | `dwms/analytics:local` (`ANALYTICS_IMAGE`) | `8006` | None | `analytics-db` (healthy) | HTTP `/healthz` |
+| `analytics-poller` | `dwms/analytics:local` (`ANALYTICS_IMAGE`) | None | None | `analytics-db` (healthy) | Disabled (`disable: true`) |
+| `realtime` | `dwms/realtime:local` (`REALTIME_IMAGE`) | `8004` | `${REALTIME_PORT:-8081}:8004` | `redis` (healthy) | HTTP `/healthz` |
+| `notifications` | `dwms/notifications:local` (`NOTIFICATIONS_IMAGE`) | None | None | `redis` (healthy) | None configured |
+
+### Infrastructure Services (Always Started)
+
+Infrastructure services use fixed container images (no image-override environment variables) and do not publish host ports:
+
+| Service | Fixed Image | Internal Port | Host Port | Healthcheck | Role |
+|---|---|---|---|---|---|
+| `locations-db` | `postgis/postgis:16-3.4` | `5432` | None | `pg_isready` | Dedicated PostGIS database for `locations` |
+| `requests-db` | `postgis/postgis:16-3.4` | `5432` | None | `pg_isready` | Dedicated PostGIS database for `requests` |
+| `analytics-db` | `postgis/postgis:16-3.4` | `5432` | None | `pg_isready` | Dedicated PostGIS database for `analytics` and `analytics-poller` |
+| `redis` | `redis:7.4-alpine` | `6379` | None | `redis-cli ping` | Viewport cache (`map`) and pub/sub (`realtime`, `notifications`) |
+| `mosquitto` | `eclipse-mosquitto:2.0.20` | `1883` | None | `mosquitto_sub` (`$SYS/broker/uptime`) | MQTT broker for bin telemetry |
 
 ## Volumes & Network
 
-- **Named volumes mounted on services:** Named persistent volumes are mounted directly onto the respective stateful service containers (such as the `locations-db`, `requests-db`, `analytics-db`, `redis`, and `mosquitto` data/config mounts), rather than being "attached to" the network.
-- **Compose network (`dwms`):** Containers communicate over the `dwms` network using service DNS names (`gateway`, `locations-db`, `requests-db`, `analytics-db`, `redis`, `mosquitto`).
+- **Named volumes mounted on stateful containers:**
+  - `locations-db-data` -> `/var/lib/postgresql/data` (`locations-db`)
+  - `requests-db-data` -> `/var/lib/postgresql/data` (`requests-db`)
+  - `analytics-db-data` -> `/var/lib/postgresql/data` (`analytics-db`)
+  - `redis-data` -> `/data` (`redis`, with `--appendonly yes`)
+  - `mosquitto-data` -> `/mosquitto/data` and `mosquitto-log` -> `/mosquitto/log` (`mosquitto`, no config volume)
+- **Compose network (`dwms`):** All 13 services attach to the `dwms` bridge network and communicate internally by service DNS name.
 
-## Configuration & Operational Notes
+## Environment Variables
 
-- **Image overrides:** Override default pinned images per service using environment variables (`GATEWAY_IMAGE`, `LOCATIONS_IMAGE`, `ANALYTICS_IMAGE`, and matching service/infrastructure image override vars) in `.env` or your shell.
-- **Authentication (`RS256` & JWKS):** `gateway` is configured with `RS256` parameters (key paths, key ID, issuer, audience, and a 15-minute token TTL) instead of `JWT_SECRET`, while downstream services such as `locations` and `analytics` validate tokens via `AUTH_JWKS_URL=http://gateway:8080/.well-known/jwks.json`.
-- **Map tile source & container-local default:** `MAP_TILE_SOURCE_URL` defaults to `localhost:8085`, which resolves inside the container/network namespace unless overridden for your environment.
-- **Application profile & secrets:** Start application services alongside infrastructure services using `--profile application`, and keep real secrets or local keys out of tracked files.
+- **Authentication & Gateway (`RS256` / JWKS):** `JWT_ALGORITHM` (`RS256`), `JWT_PRIVATE_KEY_PATH`, `JWT_PUBLIC_KEY_PATH`, `JWT_KEY_ID`, `JWT_ISSUER`, `JWT_AUDIENCE`, `JWT_ACCESS_TOKEN_TTL_MINUTES` (`15`), `JWT_REFRESH_TOKEN_TTL_DAYS` (`7`), `CORS_ALLOWED_ORIGINS`, `RATE_LIMIT_PER_MINUTE` (`120`). Downstream services (`locations`, `analytics`) verify tokens using `AUTH_JWKS_URL` (`http://gateway:8080/.well-known/jwks.json`), and `analytics-poller` receives `ANALYTICS_LOCATIONS_TOKEN` passed into the container as `LOCATIONS_TOKEN`.
+- **Database & Schema Settings:** `POSTGRES_DB` (`dwms`), `POSTGRES_USER` (`dwms`), `POSTGRES_PASSWORD`, `LOCATIONS_POSTGRES_HOST` (`locations-db`), `REQUESTS_POSTGRES_HOST` (`requests-db`), `ANALYTICS_POSTGRES_HOST` (`analytics-db`), `LOCATIONS_DB_SCHEMA` (`locations`), `REQUESTS_DB_SCHEMA` (`requests`), `ANALYTICS_DB_SCHEMA` (`analytics`).
+- **MQTT (`locations`):** `MQTT_HOST` (`mosquitto`), `MQTT_PORT` (`1883`), `MQTT_USERNAME`, `MQTT_PASSWORD`, `MQTT_TOPIC_BINS` (`dwms/bins/+/telemetry`), `MQTT_CLIENT_ID` (`locations-ingest`).
+- **Map Settings (`map`):** `MAP_CACHE_TTL_SECONDS` (`15`), `PALETTE_CONFIG_PATH` (`/app/style/palette.json`), `MAP_TILE_SOURCE_URL` (`http://localhost:8085/tiles/{z}/{x}/{y}.pbf`), `MAP_DEFAULT_CENTER_LAT` (`0.0`), `MAP_DEFAULT_CENTER_LON` (`0.0`), `MAP_DEFAULT_ZOOM` (`12`), `REPORT_STALENESS_TTL_DAYS` (`7`), `MAP_MAX_FEATURES_PER_QUERY` (`2000`). Note that `MAP_TILE_SOURCE_URL` points to container-local `localhost`, and `docker-compose.yml` does not define a tile-server service.
+- **SPF Settings (`requests`):** `SPF_CONTACT_EMAIL` (`spf@example.org`), `SPF_WEBHOOK_URL`, `SPF_DEFAULT_SLA_HOURS` (`48`).
+- **Notifications (`notifications`):** `EMAIL_PROVIDER` (`console`), `SMTP_HOST`, `SMTP_PORT` (`587`), `SMTP_USERNAME`, `SMTP_PASSWORD`, `SMTP_FROM`, `SMS_PROVIDER` (`console`), `SMS_API_KEY`.
