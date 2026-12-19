@@ -1,0 +1,66 @@
+# Feature 17 — tenant isolation proof.
+# Runs the shared tenant guard's unit tests (Python service side, TypeScript gateway side)
+# and the end-to-end isolation suite (cases T1–T11 of docs/api/common/tenant-guard.yaml,
+# through the gateway and directly against a service, plus the leak-detection checks).
+# A failing case blocks the merge: a DWMS deployment is not safe to host several tenants
+# until every case passes.
+name: tenant-isolation
+
+on:
+  pull_request:
+    paths:
+      - ".github/workflows/tenant-isolation.yml"
+      - "docs/api/common/tenant-guard.yaml"
+      - "shared/tenancy/**"
+      - "tests/tenant-isolation/**"
+  push:
+    branches: [main, feat/obj3/tenant-guard]
+    paths:
+      - ".github/workflows/tenant-isolation.yml"
+      - "docs/api/common/tenant-guard.yaml"
+      - "shared/tenancy/**"
+      - "tests/tenant-isolation/**"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  python-guard-and-isolation:
+    name: Service guard + isolation suite (Python)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: shared/tenancy/python/pyproject.toml
+      - name: Install
+        run: python -m pip install "./shared/tenancy/python[test]"
+      - name: Unit tests (rules G3–G7)
+        run: python -m pytest shared/tenancy/python/tests -q
+      - name: Isolation suite (T1–T11, gateway and direct, leak detection)
+        run: python -m pytest tests/tenant-isolation -v
+
+  gateway-guard:
+    name: Gateway guard (TypeScript)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: shared/tenancy/ts
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: pnpm
+          cache-dependency-path: shared/tenancy/ts/pnpm-lock.yaml
+      - run: pnpm install --frozen-lockfile
+      - name: Unit tests (rules G1, G2)
+        run: pnpm test
+      - name: Type check (strict)
+        run: pnpm run typecheck

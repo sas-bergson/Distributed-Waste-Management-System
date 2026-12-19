@@ -1,0 +1,17 @@
+{
+  "name": "@dwms/tenant-guard",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Gateway side of the DWMS tenant guard (Feature 17): strip client identity headers, inject trusted ones.",
+  "type": "module",
+  "main": "src/tenant-headers.ts",
+  "scripts": {
+    "test": "tsx --test test/*.test.ts",
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.0",
+    "tsx": "^4.19.0",
+    "typescript": "^5.7.0"
+  }
+}
