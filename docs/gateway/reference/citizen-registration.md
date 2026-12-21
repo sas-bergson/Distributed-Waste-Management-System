@@ -5,7 +5,7 @@
 | **Service** | Gateway                           |
 | **Feature** | Feature 11 — Citizen Registration |
 | **Owner**   | IMP — lesliecheghe                |
-| **Status**  | Implemented                       |
+| **Status**  | Draft                             |
 
 ## 1. Purpose
 
