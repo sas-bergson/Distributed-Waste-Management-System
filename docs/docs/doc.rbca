@@ -1,0 +1,200 @@
+# Tenancy
+
+How DWMS separates tenants and controls who may do what.
+
+- [Tutorial: roles and tenant membership](guides/rbac-guide.md)
+- [ADR-0016: RBAC and membership](../architecture/adr/ADR-0016-rbac-membership.md)
+# Tenancy
+
+How DWMS separates tenants and controls who may do what.
+
+- [Tutorial: roles and tenant membership](guides/rbac-guide.md)
+- [ADR-0016: RBAC and membership](../architecture/adr/ADR-0016-rbac-membership.md)
+# Tenancy
+
+How DWMS separates tenants and controls who may do what.
+
+# Tutorial: roles and tenant membership (Feature 16)
+
+!!! warning "Draft: not yet run against a server"
+    This tutorial follows the proposed contract in
+    [PR #174](https://github.com/sas-bergson/Distributed-Waste-Management-System/pull/174).
+    The membership endpoints are not merged, so none of the requests below has been executed.
+
+## What you will learn
+
+How DWMS decides who may see and change the members of a tenant: list roles, list
+memberships, add a member, change a role and remove a member.
+
+## Before you start
+
+You need:
+
+- a running gateway, assumed here at `http://localhost:8080`, that serves Features 12 and 16;
+- an account with the `admin` role in a tenant, and the ID of a second, existing user;
+- `curl`.
+
+All identifiers below are fictional.
+
+## Key concepts
+
+| Term | Meaning |
+|---|---|
+| Tenant | A municipality or district. It must only see its own data. |
+| Role | A named level of responsibility, such as `operator`. |
+| Permission | One allowed action, written `resource:action`, such as `members:write`. |
+| Membership | The link between one user, one tenant and one role. |
+
+**Authentication** answers "who are you?" (failure: `401`). **Authorization** answers
+"are you allowed to do this?" (failure: `403`).
+
+## Roles and permissions
+
+The proposed contract defines five roles: `admin`, `operator`, `field_agent`, `reporter`
+and `citizen`. This list is not final; see
+[ADR-0016](../../architecture/adr/ADR-0016-rbac-membership.md).
+
+| Action on a tenant | `admin` of that tenant | Other member | Non-member |
+|---|---|---|---|
+| List or read memberships | Yes | Yes | No |
+| Add a member | Yes | No | No |
+| Change a role | Yes | No | No |
+| Remove another member | Yes | No | No |
+| Remove yourself | Yes, unless you are the last admin | Yes | Not applicable |
+
+## Manage members
+
+All public membership paths start with `/v1/api` and need a bearer token. Never send
+`X-Tenant-Id` or `X-User-Id`: the gateway sets them from your token.
+
+### Sign in and get a token
+
+The login route belongs to Feature 12. The gateway code in
+[PR #98](https://github.com/sas-bergson/Distributed-Waste-Management-System/pull/98)
+uses `/auth/login`; other Feature 12 pages write `/api/v1/auth/login`.
+
+```bash
+curl -s -X POST http://localhost:8080/auth/login \
+  -H "Content-Type: application/json" \
+  -d '{"email":"admin@example.test","password":"<YOUR_PASSWORD>"}'
+```
+
+Copy `access_token` from the response, then set these variables:
+
+```bash
+export BASE=http://localhost:8080/v1/api
+export TOKEN="<YOUR_ACCESS_TOKEN>"
+export TENANT_ID=00000000-0000-4000-8000-000000000001
+export USER_ID=00000000-0000-4000-8000-000000000002
+```
+
+### List the available roles
+
+```bash
+curl -i "$BASE/roles" -H "Authorization: Bearer $TOKEN"
+```
+
+Expected: `200`, with each role and its permissions in `items`.
+
+### List your memberships
+
+```bash
+curl -i "$BASE/me/memberships" -H "Authorization: Bearer $TOKEN"
+```
+
+Expected: `200`, with only your own memberships.
+
+### List the members of a tenant
+
+```bash
+curl -i "$BASE/tenants/$TENANT_ID/members?limit=25" \
+  -H "Authorization: Bearer $TOKEN"
+```
+
+Expected: `200`, with `items` and `next_cursor`. To read the next page, send that value
+as `cursor`. You can filter with `role=operator`.
+
+### Add a member
+
+```bash
+curl -i -X POST "$BASE/tenants/$TENANT_ID/members" \
+  -H "Authorization: Bearer $TOKEN" \
+  -H "Content-Type: application/json" \
+  -H "Idempotency-Key: add-member-0001" \
+  -d "{\"user_id\":\"$USER_ID\",\"role\":\"operator\"}"
+```
+
+Expected: `201`, a `Location` header and the new membership:
+
+```json
+{
+  "tenant_id": "00000000-0000-4000-8000-000000000001",
+  "user_id": "00000000-0000-4000-8000-000000000002",
+  "role": "operator",
+  "created_at": "2026-12-01T08:00:00Z"
+}
+```
+
+If the connection drops, send the request again with the **same** `Idempotency-Key`: the
+contract returns the first answer and does not create a second membership.
+
+### Change a member's role
+
+```bash
+curl -i -X PATCH "$BASE/tenants/$TENANT_ID/members/$USER_ID" \
+  -H "Authorization: Bearer $TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{"role":"field_agent"}'
+```
+
+Expected: `200` with the updated membership. Sending it twice gives the same result.
+
+### Remove a member
+
+```bash
+curl -i -X DELETE "$BASE/tenants/$TENANT_ID/members/$USER_ID" \
+  -H "Authorization: Bearer $TOKEN"
+```
+
+Expected: `204` with no body.
+
+### Keep at least one admin
+
+A tenant must always have an admin. Removing or demoting the last one returns `409` with
+the code `last_admin`, and nothing changes. Give another member the `admin` role first.
+
+## Verify the result
+
+List the members again after each change. After an add, the user appears once. After a
+removal, the user is absent. After a refused request, the list is unchanged.
+
+## Troubleshooting
+
+Errors use one shape:
+
+```json
+{"error": {"code": "forbidden", "message": "Requires the admin role in this tenant.", "request_id": "<REQUEST_ID>"}}
+```
+
+| Status | Likely cause | What to do |
+|---|---|---|
+| `400` | The body is not valid JSON or a required part is missing | Fix the request |
+| `401` | Token missing, expired or invalid | Sign in again |
+| `403` | Your role is too low, or the tenant is not yours | Check `GET /me/memberships` |
+| `404` | The user or membership does not exist | Check the IDs |
+| `409` | Already a member, or `last_admin` | List the members, then retry if still needed |
+| `422` | Unknown role (`invalid_role`) | Use a role from `GET /roles` |
+| `429` | Too many requests | Wait for the time given in `Retry-After` |
+
+Quote the `request_id` when you report a problem.
+
+## Limits and open questions
+
+- Role names are not agreed across features.
+- The shared tenant guard uses `tenant_forbidden`; the membership contract uses `forbidden`.
+- How a user with several memberships chooses the active tenant is not defined.
+
+## Related pages
+
+- [ADR-0016: RBAC and membership](../../architecture/adr/ADR-0016-rbac-membership.md)
+- [Tenant isolation guard, PR #264](https://github.com/sas-bergson/Distributed-Waste-Management-System/pull/264)
