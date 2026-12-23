@@ -1,10 +1,33 @@
-.venv/
-.dev-keys/
+# Git & VCS
+.git
+.gitignore
+
+# Secrets & local overrides
+.env
+.env.*
+!.env.example
+
+# Python environments & caches
+.venv
+venv
+__pycache__
+*.py[cod]
+*$py.class
+*.egg-info
+.pytest_cache
+.mypy_cache
+.ruff_cache
+htmlcov
+.coverage
+
+# Tests, scripts & documentation (not needed in runtime image)
 tests/
 scripts/
-**/__pycache__/
-.pytest_cache/
-.mypy_cache/
-.ruff_cache/
-.env
-*.pem
+README.md
+docker-compose.yml
+
+# OS & IDE files
+.DS_Store
+Thumbs.db
+.vscode
+.idea

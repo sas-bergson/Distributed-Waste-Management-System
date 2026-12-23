@@ -1,4 +1,42 @@
-# Dev RSA key pair created by scripts/dev_token.py — never commit
-.dev-keys/
+# Environment & Secrets (NEVER commit .env)
+.env
+.env.*
+!.env.example
+*.pem
+*.key
 
+# Python bytecode & packaging
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+build/
+dist/
+*.egg-info/
+.eggs/
+
+# Virtual environments
 .venv/
+venv/
+ENV/
+
+# Testing, coverage & static analysis caches
+.pytest_cache/
+.coverage
+htmlcov/
+.tox/
+.nox/
+.mypy_cache/
+.ruff_cache/
+
+# Local logs & temporary files
+*.log
+.DS_Store
+Thumbs.db
+
+# Editors & IDEs
+.vscode/
+.idea/
+*.swp
+*.swo

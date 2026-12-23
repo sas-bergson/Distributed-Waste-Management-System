@@ -1,4 +1,4 @@
-# DWMS Geo Store & Location Data Service (`services/locations`)
+# DWMS Geo Store & Location Data Service (`services/geo_store`)
 
 **Feature:** #21 — PostGIS Schema, Seeding & Geo Store Data Service  
 **Objectives:** Objective 1 (Waste-Location Collection), Objective 2 (Spatial Map Queries), Objective 3 (SPF Request Persistence & Lifecycle)  
@@ -24,7 +24,7 @@ The **Geo Store Data Service** is the spatial persistence and REST API backbone 
 ## Directory Structure
 
 ```text
-services/locations/
+services/geo_store/
 ├── .env.example              # Environment variable template
 ├── Dockerfile                # Multi-stage/slim container with healthcheck
 ├── docker-compose.yml        # Standalone local stack (PostGIS + Redis + API)

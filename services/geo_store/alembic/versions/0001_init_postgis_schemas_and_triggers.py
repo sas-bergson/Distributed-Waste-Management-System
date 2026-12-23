@@ -171,8 +171,9 @@ def upgrade() -> None:
         RETURN NEW;
     END;
     $$ LANGUAGE plpgsql;
+    """)
 
-    CREATE TRIGGER trg_assign_location
+    op.execute("""CREATE TRIGGER trg_assign_location
     BEFORE INSERT ON locations.waste_reports
     FOR EACH ROW
     EXECUTE FUNCTION locations.assign_location();
@@ -223,8 +224,9 @@ def upgrade() -> None:
         RETURN NEW;
     END;
     $$ LANGUAGE plpgsql;
+    """)
 
-    CREATE TRIGGER trg_location_from_report
+    op.execute("""CREATE TRIGGER trg_location_from_report
     AFTER INSERT ON locations.waste_reports
     FOR EACH ROW
     EXECUTE FUNCTION locations.location_from_report();
