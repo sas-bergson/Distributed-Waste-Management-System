@@ -104,7 +104,9 @@ class Poller:
             watermark = candidate if watermark is None else max(watermark, candidate)
         # Writes that began before this poll may still be committing: trust only up to
         # the poll start minus the same overlap.
-        self._read_model.save(list(seen.values()), PollState(watermark, started - self._overlap))
+        self._read_model.save(
+            list(seen.values()), PollState(watermark, started - self._overlap, skipped)
+        )
         return PollResult(stored=len(seen), skipped=skipped)
 
     def run(self, interval_seconds: float, stop: threading.Event) -> None:

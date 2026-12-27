@@ -43,6 +43,8 @@ class BBox:
 class PollState:
     watermark: datetime | None
     data_as_of: datetime | None
+    # Items the last complete poll skipped as malformed; None before the first poll.
+    skipped_last_poll: int | None = None
 
 
 class ReadModel(Protocol):
@@ -181,9 +183,13 @@ class PostgresReadModel:
     def poll_state(self) -> PollState:
         with self._engine.connect() as connection:
             row = connection.execute(
-                select(poll_state.c.watermark, poll_state.c.data_as_of).where(poll_state.c.id == 1)
+                select(
+                    poll_state.c.watermark, poll_state.c.data_as_of, poll_state.c.skipped_last_poll
+                ).where(poll_state.c.id == 1)
             ).first()
-        return PollState(row.watermark, row.data_as_of) if row else PollState(None, None)
+        if row is None:
+            return PollState(None, None)
+        return PollState(row.watermark, row.data_as_of, row.skipped_last_poll)
 
     def save(self, versions: Sequence[ReportVersion], state: PollState) -> None:
         # One transaction: the versions and the new poll state are stored together or not at all.
@@ -196,7 +202,11 @@ class PostgresReadModel:
                         .values(**asdict(v), location=point)
                         .on_conflict_do_nothing()
                     )
-            values = {"watermark": state.watermark, "data_as_of": state.data_as_of}
+            values = {
+                "watermark": state.watermark,
+                "data_as_of": state.data_as_of,
+                "skipped_last_poll": state.skipped_last_poll,
+            }
             connection.execute(
                 insert(poll_state)
                 .values(id=1, **values)

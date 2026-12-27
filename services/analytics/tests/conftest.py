@@ -27,12 +27,13 @@ Check = Callable[[str, Any], None]
 class FakeProbe:
     up: bool = True
     newest_event: datetime | None = None
+    skipped_last_poll: int | None = None
 
     def ping(self) -> bool:
         return self.up
 
-    def data_as_of(self) -> datetime | None:
-        return self.newest_event
+    def poll_state(self) -> PollState:
+        return PollState(None, self.newest_event, self.skipped_last_poll)
 
 
 def version(

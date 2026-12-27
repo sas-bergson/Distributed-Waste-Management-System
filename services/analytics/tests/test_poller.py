@@ -56,7 +56,9 @@ def test_state_moves_only_after_a_complete_poll(store: ReportStore, mock: TestCl
     model = MemoryReadModel()
     _poller(model, mock).poll_once()
     # Watermark: newest change received minus the overlap; complete up to poll start minus it.
-    assert model.poll_state() == PollState(watermark=NOW - OVERLAP, data_as_of=LATER - OVERLAP)
+    assert model.poll_state() == PollState(
+        watermark=NOW - OVERLAP, data_as_of=LATER - OVERLAP, skipped_last_poll=0
+    )
 
 
 def test_next_poll_asks_only_for_changes_and_keeps_history(
@@ -81,7 +83,9 @@ def test_quiet_poll_keeps_the_watermark(store: ReportStore, mock: TestClient) ->
     model = MemoryReadModel()
     model.save([], PollState(watermark=NOW, data_as_of=NOW))
     assert _poller(model, mock).poll_once() == PollResult(stored=0, skipped=0)
-    assert model.poll_state() == PollState(watermark=NOW, data_as_of=LATER - OVERLAP)
+    assert model.poll_state() == PollState(
+        watermark=NOW, data_as_of=LATER - OVERLAP, skipped_last_poll=0
+    )
 
 
 @pytest.mark.parametrize(
@@ -107,7 +111,9 @@ def test_a_bad_item_is_skipped_and_the_poll_goes_on(
     assert _poller(model, mock).poll_once() == PollResult(stored=29, skipped=1)
     assert bad["id"] not in _stored(model)
     # The watermark still moves, so the next poll is not stuck on the same page.
-    assert model.poll_state() == PollState(watermark=NOW - OVERLAP, data_as_of=LATER - OVERLAP)
+    assert model.poll_state() == PollState(
+        watermark=NOW - OVERLAP, data_as_of=LATER - OVERLAP, skipped_last_poll=1
+    )
     assert f"id={bad['id']!r} version={bad['version'] + 1}" in caplog.text
     assert f"invalid fields: {field}" in caplog.text
     # Values are not logged, only which fields failed.

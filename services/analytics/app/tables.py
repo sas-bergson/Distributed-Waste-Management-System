@@ -33,7 +33,6 @@ report_versions = Table(
     Column("updated_at", DateTime(timezone=True), nullable=False),
     PrimaryKeyConstraint("id", "version"),
     Index("ix_report_versions_tenant_updated", "tenant_id", "updated_at"),
-    Index("ix_report_versions_tenant_observed", "tenant_id", "observed_at"),
     Index("ix_report_versions_location", "location", postgresql_using="gist"),
 )
 
@@ -44,4 +43,5 @@ poll_state = Table(
     Column("id", Integer, primary_key=True, autoincrement=False),
     Column("watermark", DateTime(timezone=True), nullable=True),
     Column("data_as_of", DateTime(timezone=True), nullable=True),
+    Column("skipped_last_poll", Integer, nullable=True),
 )

@@ -1,6 +1,6 @@
 import time
 from collections.abc import Iterator
-from datetime import datetime, timedelta
+from datetime import timedelta
 
 import httpx
 import pytest
@@ -9,7 +9,7 @@ from sqlalchemy.exc import OperationalError
 from app.config import get_settings
 from app.db import get_engine
 from app.health import evaluate
-from app.readmodel import PostgresReadModel
+from app.readmodel import PollState, PostgresReadModel
 from tests.conftest import NOW, Check, FakeProbe
 
 MAX_LAG = 900
@@ -19,7 +19,12 @@ MAX_LAG = 900
 async def test_healthy_before_first_poll(client: httpx.AsyncClient) -> None:
     response = await client.get("/healthz")
     assert response.status_code == 200
-    assert response.json() == {"status": "ok", "data_as_of": None, "lag_seconds": None}
+    assert response.json() == {
+        "status": "ok",
+        "data_as_of": None,
+        "lag_seconds": None,
+        "skipped_last_poll": None,
+    }
 
 
 @pytest.mark.anyio
@@ -33,17 +38,22 @@ async def test_database_down_is_503(
     error = response.json()["error"]
     assert error["code"] == "SERVICE_DEGRADED"
     # Without the database the read-model position is unknown, so it is not reported.
-    assert error["details"] == {"status": "degraded", "data_as_of": None, "lag_seconds": None}
+    assert error["details"] == {
+        "status": "degraded",
+        "data_as_of": None,
+        "lag_seconds": None,
+        "skipped_last_poll": None,
+    }
     assert error["request_id"] == response.headers["X-Request-Id"]
     contract_schema("ErrorEnvelope", response.json())
 
 
 @pytest.mark.anyio
 async def test_missing_tables_are_503(client: httpx.AsyncClient, probe: FakeProbe) -> None:
-    def no_table() -> datetime:
+    def no_table() -> PollState:
         raise OperationalError("SELECT", {}, Exception("relation does not exist"))
 
-    probe.data_as_of = no_table  # type: ignore[method-assign]
+    probe.poll_state = no_table  # type: ignore[method-assign]
     response = await client.get("/healthz")
     assert response.status_code == 503
     assert response.json()["error"]["details"]["status"] == "degraded"
@@ -54,13 +64,28 @@ async def test_reports_read_model_lag(
     client: httpx.AsyncClient, probe: FakeProbe, contract_schema: Check
 ) -> None:
     probe.newest_event = NOW - timedelta(seconds=4)
+    probe.skipped_last_poll = 0
     response = await client.get("/healthz")
     assert response.status_code == 200
     assert response.json() == {
         "status": "ok",
         "data_as_of": "2026-12-06T11:59:56Z",
         "lag_seconds": 4,
+        "skipped_last_poll": 0,
     }
+    contract_schema("Health", response.json())
+
+
+@pytest.mark.anyio
+async def test_skipped_items_are_reported_but_do_not_degrade(
+    client: httpx.AsyncClient, probe: FakeProbe, contract_schema: Check
+) -> None:
+    probe.newest_event = NOW - timedelta(seconds=4)
+    probe.skipped_last_poll = 3
+    response = await client.get("/healthz")
+    assert response.status_code == 200
+    assert response.json()["status"] == "ok"
+    assert response.json()["skipped_last_poll"] == 3
     contract_schema("Health", response.json())
 
 

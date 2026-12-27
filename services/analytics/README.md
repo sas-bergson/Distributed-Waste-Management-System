@@ -1,7 +1,7 @@
 # Analytics Service (`services/analytics`)
 
 Objective 3. **Feature 45 (Waste-volume analytics), IMP.** Claim: Discussion #148 ·
-PR #149 into `feat/obj3/analytics-volume` · Contract: [`docs/api/analytics.yaml`](../../docs/api/analytics.yaml) (0.3.2).
+PR #149 into `feat/obj3/analytics-volume` · Contract: [`docs/api/analytics.yaml`](../../docs/api/analytics.yaml) (0.4.0).
 
 Feature 47 (heatmap & PDF export) is built in the same service, with its own contract
 (`docs/api/analytics-export.yaml`, PR #198).
@@ -25,6 +25,7 @@ Within the stack set by CONTRIBUTING.md; exact versions are pinned in `pyproject
 | Database | PostgreSQL 16 + PostGIS 3.4+, own `analytics` schema | `analytics-db` in Compose (#97) |
 | Token checks | PyJWT (RS256) | 2.10.1 |
 | HTTP client (poller) | HTTPX | 0.28.1 |
+| Metrics | prometheus-client (Prometheus text format) | 0.21.1 |
 | Tests | pytest, HTTPX (in-process ASGI client), openapi-schema-validator | 8.3.5 / 0.28.1 / 0.9.0 |
 | Lint, format, types | Ruff, mypy (strict) | 0.11.8 / 1.15.0 |
 | Packaging and running | Docker, Docker Compose v2 | Port `8006` |
@@ -33,14 +34,15 @@ Within the stack set by CONTRIBUTING.md; exact versions are pinned in `pyproject
 
 | Part | State |
 |---|---|
-| API contract | Done: `docs/api/analytics.yaml` 0.3.2, following the DWMS contract rules of Class 03 |
+| API contract | Done: `docs/api/analytics.yaml` 0.4.0, following the DWMS contract rules of Class 03 |
 | Implementation reference | Done: `docs/analytics/reference/volume.md`, from `docs/templates/imp-technical-doc.md`; `mkdocs build --strict` passes |
 | Read model (`analytics` schema) and its migration | Done |
-| Poller of Feature 18's `GET /reports?updated_since=…` (#196) | Done, tested against a local stand-in of Feature 18 (lecturer's advice in #111); a malformed item is skipped and logged |
+| Poller of Feature 18's `GET /reports?updated_since=…` (#196) | Done, tested against a local stand-in of Feature 18 (lecturer's advice in #111); a malformed item is skipped and logged, and counted in `/healthz` |
 | `summary`, `timeseries` and `areas` endpoints | Done |
 | Token and role checks | Done: the ADR-0001 roles decided in #197; unknown roles are refused |
 | Poller's own login (`service` role) | Waits for #250. An `admin` token is used meanwhile; it expires after 15 minutes |
 | Compose blocks | In Feature 1's #97: `analytics`, `analytics-poller`, `analytics-db`. [`compose-service.yaml`](compose-service.yaml) holds the same two service blocks |
+| `GET /metrics` for the Feature 4 Prometheus (#188) | Done; not yet in its scrape targets |
 | Run against a live PostgreSQL and the real Feature 18 | Not yet (no Docker here); see the reference, "Limits and known gaps" |
 
 ## Quick start
@@ -71,7 +73,8 @@ The reference explains the lab and how to run with a database.
 | `app/requestid.py` | `X-Request-Id`: kept from the gateway or created (ULID), echoed on every response |
 | `app/volume.py` | Feature 45's three endpoints |
 | `app/health.py` | `GET /healthz` and its rules |
-| `alembic/` | Migration `0001_create_read_model` (reversible) |
+| `app/metrics.py` | `GET /metrics`: request counts and durations, with bounded labels |
+| `alembic/` | Migrations `0001_create_read_model` and `0002_poll_skipped_count` (both reversible) |
 | `lab/` | Feature 18 stand-in, test tokens, local lab runner; not in the image |
 | `tests/` | Unit tests, using the in-memory read model, the Feature 18 stand-in and test tokens |
 
@@ -82,7 +85,7 @@ so the two PRs do not edit the same files. Feature 47 can reuse `ReadModel` and 
 ## Checks
 
 ```bash
-python -m pytest -q          # 129 tests
+python -m pytest -q          # 138 tests
 ruff check . && ruff format --check .
 mypy app tests lab           # strict
 ```
@@ -128,6 +131,8 @@ keep them aligned with the code:
 | Geohash cells for areas (precision 4–7, at most 5000 cells) | Decided | Contract, `/volume/areas` |
 | Limits: 366 days, 400 intervals | Decided | Contract, `To` parameter and `/volume/timeseries` |
 | `/healthz` answers `503` (`SERVICE_DEGRADED`) above 15 minutes of lag | Decided | Contract, `/healthz`; `app/health.py` |
+| `/healthz` reports `skipped_last_poll`; skipped items do not make it `503` | Decided | Contract 0.4.0, `/healthz`; review on #149 (Feature 47) |
+| `/metrics` with `http_requests_total` and `http_request_duration_seconds`, labels `method`, `route` (template), `status` | Decided | Contract 0.4.0, `/metrics`; #188 |
 | `unknown` bucket for no change in 7 days | Decided | README palette ("Unknown / stale"); contract |
 | Locations per bucket over time (not only reports) | **Open**, later version | Review on #149 |
 | How the poller logs in (`service` role, client credentials); the interim `admin` token expires after 15 minutes | **Open** | #250; review on #149 |

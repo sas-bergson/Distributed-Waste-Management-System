@@ -41,7 +41,8 @@ flowchart LR
 | `GET /api/v1/analytics/volume/summary` | Locations and reports per amount bucket for a period, and `overflow_share` |
 | `GET /api/v1/analytics/volume/timeseries` | Reports per amount bucket per `day`, `week` or `month`, in a time zone (default `Africa/Douala`) |
 | `GET /api/v1/analytics/volume/areas` | GeoJSON geohash cells (precision 4–7), optionally inside a `bbox`, with the dominant bucket of each |
-| `GET /healthz` | Database and read-model check; no token; not routed by the gateway |
+| `GET /healthz` | Database and read-model check, with the items the last poll skipped; no token; not routed by the gateway |
+| `GET /metrics` | Request counts and durations in the Prometheus text format, for the Feature 4 stack (#188); no token; not routed by the gateway |
 
 What the specification does not show on its own:
 
@@ -97,19 +98,29 @@ for `as_of`.
 | `status` | `varchar(30)` | `invalid` records are left out of the figures |
 | `observed_at`, `updated_at` | `timestamptz` | |
 
-Indexes: `(tenant_id, updated_at)`, `(tenant_id, observed_at)` and the GiST index on
-`location`.
+Indexes: `(tenant_id, updated_at)` and the GiST index on `location`. Migration `0002` drops the
+`(tenant_id, observed_at)` index of `0001`: since reports are dated by each record's first
+version (0.3.2), no query filters on `observed_at` before that version is picked.
 
 **`poll_state`**: a single row (`id = 1`) with `watermark` (where the next poll starts: the
 newest `updated_at` received minus 10 seconds) and `data_as_of` (the start of the last complete
-poll minus the same 10 seconds).
+poll minus the same 10 seconds) and `skipped_last_poll` (the items the last complete poll
+skipped; null before it).
 
 **Polling rules** (Discussion #196): each poll reads every page (`next_cursor`), drops repeats
 by `(id, version)`, and saves the rows and the new state in one transaction. A failed poll saves
 nothing. An item that does not fit the expected report (a bucket outside the palette,
 coordinates out of range, a time without an offset, a missing field or a value longer than its
 column) is skipped and logged with its `id`, `version` and the names of the failing fields, never
-their values; the rest of the poll is saved. The service publishes no events.
+their values; the rest of the poll is saved, and `/healthz` reports how many were skipped. The
+service publishes no events.
+
+**Metrics** (`GET /metrics`): `http_requests_total` (labels `method`, `route`, `status`) and the
+histogram `http_request_duration_seconds` (labels `method`, `route`), the names the Feature 4
+alerts and dashboard read (#188). `route` is the route template, or `unmatched` for an unknown
+path, and an unusual method is counted as `other`, so a client cannot add series; no label
+carries a tenant, a user or a request id. Scrapes of `/metrics` are not counted. Each API
+container has its own counts; the poller serves no HTTP, so its skipped count is in `/healthz`.
 
 ## Configuration
 
@@ -199,8 +210,8 @@ mypy app tests lab                                     # strict
 
 The unit tests cover the counting rules, every endpoint (values, errors, roles, districts,
 `as_of`, each response checked against the contract's schemas), the request id, the DWMS
-contract rules, the poller (paging, overlap, watermark, failures, skipped items), the token
-checks, and the SQL of the PostgreSQL read model and of the migration (compiled, not run).
+contract rules, the poller (paging, overlap, watermark, failures, skipped items), the metrics
+(names, bounded labels, errors), the token checks, and the SQL of the PostgreSQL read model and of the migration (compiled, not run).
 Integration and end-to-end tests belong to the Feature 45 TEST role.
 
 ## Limits and known gaps
@@ -213,21 +224,22 @@ Integration and end-to-end tests belong to the Feature 45 TEST role.
   the poller logs that the token is missing or expired, and after 15 minutes of lag `/healthz`
   answers `503`. Restarting with a new token is the only remedy until the service login of
   [#250](https://github.com/sas-bergson/Distributed-Waste-Management-System/issues/250) exists.
-- **Skipped items are only in the logs.** Each poll's log line gives the number skipped;
-  `/healthz` does not show it. A skipped version is read again once Feature 18 writes a valid
-  one.
+- **Skipped items: only the count is in `/healthz`.** `skipped_last_poll` gives the number for
+  the last complete poll; which records they were is only in the poller's log. A skipped version
+  is read again once Feature 18 writes a valid one.
 - **Open contract points.** The path prefix (`/api/v1` here, `/v1/api` in other services) waits
   for one answer in
   [#293](https://github.com/sas-bergson/Distributed-Waste-Management-System/issues/293). Error
   codes are `UPPER_SNAKE_CASE` here and `snake_case` in the gateway.
-- **No `/metrics` endpoint yet** for the Prometheus stack of Platform Observability (PR #188).
+- **Not yet scraped.** `analytics:8006` still has to be added to the Feature 4 scrape targets
+  (#188); the metrics have only been read in the tests and the local lab.
 - **Provisional values:** the rate limits (60 and 30 per minute), the 60-second cache, and the
   limits of 366 days, 400 intervals and 5000 cells.
 - **Later version:** locations per bucket over time (only reports are given per interval now).
 
 ## Related
 
-- Contract: [`docs/api/analytics.yaml`](../../api/analytics.yaml) (version 0.3.2).
+- Contract: [`docs/api/analytics.yaml`](../../api/analytics.yaml) (version 0.4.0).
 - Pull request: [#149](https://github.com/sas-bergson/Distributed-Waste-Management-System/pull/149),
   into the module branch `feat/obj3/analytics-volume`; code in `services/analytics/`.
 - Roles: ADR-0001 as decided in

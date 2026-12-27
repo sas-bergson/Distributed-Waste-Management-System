@@ -2,7 +2,7 @@ openapi: 3.1.0
 
 info:
   title: DWMS Analytics API — Waste Volume
-  version: 0.3.2
+  version: 0.4.0
   license:
     name: MIT
     identifier: MIT
@@ -59,6 +59,10 @@ info:
     (Feature 47), pass the same `as_of` to each. How the read model is
     built will be recorded in the Feature 45 ADR (module branch
     `docs/obj3/analytics-adr`).
+
+    **Operations.** `/healthz` and `/metrics` are internal: they are
+    reached on port 8006 inside the `dwms` network (by Compose and by the
+    Feature 4 Prometheus, #188) and are not routed by the gateway.
 
     **DWMS contract rules (Class 03).** Every operation is tagged `obj3`
     and declares `x-tenant-scoped` and `x-audit-required` (all are reads,
@@ -257,6 +261,9 @@ paths:
         `x-rate-limit`). Returns `503` with code `SERVICE_DEGRADED` when the
         service cannot read its database or when the read model is more
         than 15 minutes behind; the health figures are then in `details`.
+        `skipped_last_poll` counts the malformed items the last complete
+        poll skipped (the poller logs each one); it does not make the
+        service degraded.
       tags: [obj3]
       x-tenant-scoped: false
       x-audit-required: false
@@ -271,7 +278,8 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Health'
-              example: { status: ok, data_as_of: '2026-11-30T23:58:12Z', lag_seconds: 4 }
+              example:
+                { status: ok, data_as_of: '2026-11-30T23:58:12Z', lag_seconds: 4, skipped_last_poll: 0 }
         '503':
           description: Service unhealthy. `code` is `SERVICE_DEGRADED`; `details` has the `Health` fields.
           headers:
@@ -288,7 +296,42 @@ paths:
                   code: SERVICE_DEGRADED
                   message: The read model is 1692 s behind (limit 900 s).
                   request_id: 01HVXL7Q3M2K9T5R8B1C4D6E0F
-                  details: { status: degraded, data_as_of: '2026-11-30T23:30:00Z', lag_seconds: 1692 }
+                  details:
+                    status: degraded
+                    data_as_of: '2026-11-30T23:30:00Z'
+                    lag_seconds: 1692
+                    skipped_last_poll: 0
+
+  /metrics:
+    get:
+      operationId: getMetrics
+      summary: Request metrics for Prometheus
+      description: |
+        Internal endpoint for the Feature 4 Prometheus (#188), not routed
+        by the gateway (so it has no `x-rate-limit`). Prometheus text format
+        with `http_requests_total` (labels `method`, `route`, `status`) and
+        the histogram `http_request_duration_seconds` (labels `method`,
+        `route`). `route` is the route template, or `unmatched` for an
+        unknown path; no label carries a tenant, a user or a request id.
+        Scrapes of `/metrics` are not counted.
+      tags: [obj3]
+      x-tenant-scoped: false
+      x-audit-required: false
+      security: []
+      responses:
+        '200':
+          description: The current metrics.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+          content:
+            text/plain; version=0.0.4:
+              schema:
+                type: string
+              example: |
+                # HELP http_requests_total HTTP requests answered, by method, route template and status code.
+                # TYPE http_requests_total counter
+                http_requests_total{method="GET",route="/api/v1/analytics/volume/summary",status="200"} 12.0
 
 components:
   securitySchemes:
@@ -639,11 +682,15 @@ components:
 
     Health:
       type: object
-      required: [status, data_as_of, lag_seconds]
+      required: [status, data_as_of, lag_seconds, skipped_last_poll]
       properties:
         status: { type: string, enum: [ok, degraded] }
         data_as_of: { type: [string, 'null'], format: date-time }
         lag_seconds: { type: [integer, 'null'], minimum: 0 }
+        skipped_last_poll:
+          type: [integer, 'null']
+          minimum: 0
+          description: Malformed items skipped by the last complete poll; null before the first poll.
 
     ErrorEnvelope:
       description: |

@@ -8,6 +8,7 @@ from sqlalchemy.exc import SQLAlchemyError
 
 from app.config import Settings, get_settings
 from app.errors import error_response
+from app.readmodel import PollState
 
 
 class Health(BaseModel):
@@ -15,12 +16,13 @@ class Health(BaseModel):
     status: Literal["ok", "degraded"]
     data_as_of: datetime | None
     lag_seconds: int | None = Field(ge=0)
+    skipped_last_poll: int | None = Field(ge=0)
 
 
 class HealthProbe(Protocol):
     def ping(self) -> bool: ...
 
-    def data_as_of(self) -> datetime | None: ...
+    def poll_state(self) -> PollState: ...
 
 
 def get_probe(request: Request) -> HealthProbe:
@@ -33,14 +35,20 @@ def get_now() -> datetime:
 
 
 def evaluate(
-    database_up: bool, data_as_of: datetime | None, now: datetime, max_lag_seconds: int
+    database_up: bool,
+    data_as_of: datetime | None,
+    now: datetime,
+    max_lag_seconds: int,
+    skipped_last_poll: int | None = None,
 ) -> Health:
     lag = None if data_as_of is None else max(0, int((now - data_as_of).total_seconds()))
     healthy = database_up and (lag is None or lag <= max_lag_seconds)
+    # Skipped items do not make the service degraded: they are reported, and logged by the poller.
     return Health(
         status="ok" if healthy else "degraded",
         data_as_of=data_as_of,
         lag_seconds=lag,
+        skipped_last_poll=skipped_last_poll,
     )
 
 
@@ -55,14 +63,20 @@ def healthz(
     now: Annotated[datetime, Depends(get_now)],
 ) -> JSONResponse:
     database_up = probe.ping()
-    data_as_of = None
+    state = PollState(None, None)
     if database_up:
         try:
             # Until the first poll completes, data_as_of is null and there is no lag to judge.
-            data_as_of = probe.data_as_of()
+            state = probe.poll_state()
         except SQLAlchemyError:  # e.g. the poller has not applied the migrations yet
             database_up = False
-    health = evaluate(database_up, data_as_of, now, settings.max_read_model_lag_seconds)
+    health = evaluate(
+        database_up,
+        state.data_as_of,
+        now,
+        settings.max_read_model_lag_seconds,
+        state.skipped_last_poll,
+    )
     if health.status == "ok":
         return JSONResponse(health.model_dump(mode="json"))
     # Like every 5xx, the 503 is an ErrorEnvelope; its details carry the health figures.
