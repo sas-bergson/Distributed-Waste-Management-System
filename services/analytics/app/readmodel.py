@@ -59,7 +59,8 @@ class ReadModel(Protocol):
         self, tenant_id: str, at: datetime, bbox: BBox | None = None
     ) -> list[ReportVersion]: ...
 
-    # Oldest known version of each record observed in [start, end), seen by `at`.
+    # Oldest version of each record known by `at`, kept when its observed_at is in [start, end).
+    # A re-check (#95) gives a newer version a later observed_at; it does not move the report.
     def first_versions(
         self, tenant_id: str, start: datetime, end: datetime, at: datetime
     ) -> list[ReportVersion]: ...
@@ -114,9 +115,9 @@ class MemoryReadModel:
             rows = [
                 v
                 for v in self._versions.values()
-                if v.tenant_id == tenant_id and start <= v.observed_at < end and v.updated_at <= at
+                if v.tenant_id == tenant_id and v.updated_at <= at
             ]
-        return self._pick(rows, newest=False)
+        return [v for v in self._pick(rows, newest=False) if start <= v.observed_at < end]
 
 
 _COLUMNS = (
@@ -150,17 +151,16 @@ def states_query(tenant_id: str, at: datetime, bbox: BBox | None) -> Select[Any]
 def first_versions_query(
     tenant_id: str, start: datetime, end: datetime, at: datetime
 ) -> Select[Any]:
-    return (
+    # The period applies to each record's first version, after it is picked; filtering versions
+    # first would count a re-checked report again in the period of its re-check.
+    firsts = (
         select(*_COLUMNS)
-        .where(
-            report_versions.c.tenant_id == tenant_id,
-            report_versions.c.observed_at >= start,
-            report_versions.c.observed_at < end,
-            report_versions.c.updated_at <= at,
-        )
+        .where(report_versions.c.tenant_id == tenant_id, report_versions.c.updated_at <= at)
         .distinct(report_versions.c.id)
         .order_by(report_versions.c.id, report_versions.c.version.asc())
+        .subquery("first_versions")
     )
+    return select(firsts).where(firsts.c.observed_at >= start, firsts.c.observed_at < end)
 
 
 class PostgresReadModel:

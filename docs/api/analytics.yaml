@@ -2,7 +2,7 @@ openapi: 3.1.0
 
 info:
   title: DWMS Analytics API — Waste Volume
-  version: 0.3.1
+  version: 0.3.2
   license:
     name: MIT
     identifier: MIT
@@ -39,9 +39,12 @@ info:
     call with `as_of` set to that `data_as_of` returns the same numbers.
     - `locations` counts each record once, by its state at the end of the
       period: its newest version with `updated_at` at or before that time.
-    - `reports` counts the records whose `observed_at` falls in the period,
-      by the amount bucket first seen for them (normally the one
-      submitted).
+    - `reports` counts the records first observed in the period: the
+      `observed_at` of the first version seen for a record must fall in
+      the period, and the record is counted with that version's amount
+      bucket (normally the one submitted). A later `observed_at` sent on
+      a field re-check (Feature 18, #95) does not move the report to
+      another period.
     - Records whose state at the end of the period is `invalid` are left
       out of both.
 

@@ -48,6 +48,21 @@ def test_first_versions_are_the_oldest_seen_by_the_instant() -> None:
     assert _model().first_versions("district-douala-01", T1, NOW, T1 - timedelta(seconds=1)) == []
 
 
+def test_a_re_check_does_not_move_the_report_to_a_later_period() -> None:
+    # Feature 18 (#95) lets a field agent send a later observed_at when they see the waste again.
+    model = MemoryReadModel()
+    model.save(
+        [
+            version("r", 1, bucket="low", observed=T1, updated=T1),
+            version("r", 2, bucket="high", observed=T3, updated=T3),
+        ],
+        PollState(watermark=T3, data_as_of=NOW),
+    )
+    assert model.first_versions("district-douala-01", T2, NOW, NOW) == []
+    firsts = model.first_versions("district-douala-01", T1, T2, NOW)
+    assert [(f.id, f.version, f.amount_bucket) for f in firsts] == [("r", 1, "low")]
+
+
 def test_saving_the_same_version_twice_keeps_one_copy() -> None:
     model = _model()
     duplicate = version("a", 1, bucket="empty", observed=T1, updated=T1)
@@ -73,8 +88,14 @@ def test_state_query_without_bbox_has_no_spatial_filter() -> None:
     assert "ST_Intersects" not in _sql(states_query("district-douala-01", NOW, None))
 
 
-def test_first_versions_query_takes_the_oldest_version_observed_in_the_period() -> None:
+def test_first_versions_query_filters_the_period_after_picking_the_oldest_version() -> None:
     sql = _sql(first_versions_query("district-douala-01", T1, NOW, NOW))
-    assert "analytics.report_versions.observed_at >= " in sql
-    assert "analytics.report_versions.observed_at < " in sql
-    assert "ORDER BY analytics.report_versions.id, analytics.report_versions.version ASC" in sql
+    inner, outer = sql.split(") AS first_versions")
+    assert "SELECT DISTINCT ON (analytics.report_versions.id)" in inner
+    inner_where = inner.split("FROM analytics.report_versions", 1)[1]
+    assert "analytics.report_versions.tenant_id = " in inner_where
+    assert "analytics.report_versions.updated_at <= " in inner_where
+    assert "ORDER BY analytics.report_versions.id, analytics.report_versions.version ASC" in inner
+    assert "observed_at" not in inner_where  # the period is applied only after the pick
+    assert "first_versions.observed_at >= " in outer
+    assert "first_versions.observed_at < " in outer

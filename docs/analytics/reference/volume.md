@@ -53,8 +53,10 @@ What the specification does not show on its own:
   district.
 - **Locations and reports.** Feature 18 keeps one record per waste location and updates it
   through versions; analytics stores every version it receives. A *location* is counted once,
-  by its state at the end of the period. A *report* is a record whose `observed_at` falls in the
-  period, counted with the bucket it was first reported with. Records whose state is `invalid`
+  by its state at the end of the period. A *report* is a record first observed in the period:
+  the `observed_at` of the first version seen for it falls in the period, and it is counted with
+  that version's bucket. A field re-check (Feature 18, #95) sends a later `observed_at` in a new
+  version; it does not move the report to another period. Records whose state is `invalid`
   are left out of both. A location unchanged for more than 7 days counts as `unknown`.
 - **Consistent answers.** Every response carries `data_as_of`, the instant up to which the read
   model is complete. The end of the period is the earliest of `to`, `as_of` and `data_as_of`, so
@@ -225,7 +227,7 @@ Integration and end-to-end tests belong to the Feature 45 TEST role.
 
 ## Related
 
-- Contract: [`docs/api/analytics.yaml`](../../api/analytics.yaml) (version 0.3.1).
+- Contract: [`docs/api/analytics.yaml`](../../api/analytics.yaml) (version 0.3.2).
 - Pull request: [#149](https://github.com/sas-bergson/Distributed-Waste-Management-System/pull/149),
   into the module branch `feat/obj3/analytics-volume`; code in `services/analytics/`.
 - Roles: ADR-0001 as decided in

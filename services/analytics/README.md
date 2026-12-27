@@ -1,7 +1,7 @@
 # Analytics Service (`services/analytics`)
 
 Objective 3. **Feature 45 (Waste-volume analytics), IMP.** Claim: Discussion #148 ·
-PR #149 into `feat/obj3/analytics-volume` · Contract: [`docs/api/analytics.yaml`](../../docs/api/analytics.yaml) (0.3.1).
+PR #149 into `feat/obj3/analytics-volume` · Contract: [`docs/api/analytics.yaml`](../../docs/api/analytics.yaml) (0.3.2).
 
 Feature 47 (heatmap & PDF export) is built in the same service, with its own contract
 (`docs/api/analytics-export.yaml`, PR #198).
@@ -33,7 +33,7 @@ Within the stack set by CONTRIBUTING.md; exact versions are pinned in `pyproject
 
 | Part | State |
 |---|---|
-| API contract | Done: `docs/api/analytics.yaml` 0.3.1, following the DWMS contract rules of Class 03 |
+| API contract | Done: `docs/api/analytics.yaml` 0.3.2, following the DWMS contract rules of Class 03 |
 | Implementation reference | Done: `docs/analytics/reference/volume.md`, from `docs/templates/imp-technical-doc.md`; `mkdocs build --strict` passes |
 | Read model (`analytics` schema) and its migration | Done |
 | Poller of Feature 18's `GET /reports?updated_since=…` (#196) | Done, tested against a local stand-in of Feature 18 (lecturer's advice in #111); a malformed item is skipped and logged |
@@ -82,7 +82,7 @@ so the two PRs do not edit the same files. Feature 47 can reuse `ReadModel` and 
 ## Checks
 
 ```bash
-python -m pytest -q          # 127 tests
+python -m pytest -q          # 129 tests
 ruff check . && ruff format --check .
 mypy app tests lab           # strict
 ```
@@ -113,7 +113,7 @@ keep them aligned with the code:
 | One poller process applies migrations; API containers only read | Decided | Reference, "Where it fits"; `compose-service.yaml` |
 | Every version kept, so `as_of` can rebuild a past state | Decided | Contract, "Locations vs reports" |
 | `data_as_of` = instant the read model is complete up to; answers never go past it; `as_of` pins one snapshot | Decided | Contract 0.2.1, "Freshness" and "Locations vs reports"; review on #149 |
-| `locations` by state at the end of the period, `reports` by `observed_at`; `invalid` records left out | Decided | Contract, "Locations vs reports"; #196 |
+| `locations` by state at the end of the period, `reports` by the `observed_at` of their first version (a field re-check does not move them); `invalid` records left out | Decided | Contract 0.3.2, "Locations vs reports"; #196, #95 |
 | `503` codes `READ_MODEL_NOT_READY` (before the first poll) and `AUTH_UNAVAILABLE` (no key) | Decided | Contract 0.2.1, `ServiceUnavailable` |
 | DWMS contract rules: `obj3` tag, `x-tenant-scoped`, `x-audit-required`, `x-rate-limit` (60/min, `areas` 30/min) | Decided | Class 03 rules 2–3; contract 0.3.0 |
 | One error shape, `ErrorEnvelope`, wrapped in `error` like the gateway (#98) and Feature 17 (#264), with `request_id` | Decided | Class 03 rule 4; contract 0.3.0 |

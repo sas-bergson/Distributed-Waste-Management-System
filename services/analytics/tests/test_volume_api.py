@@ -134,6 +134,30 @@ async def test_timeseries_puts_each_report_in_its_day(
 
 
 @pytest.mark.anyio
+async def test_a_re_checked_report_is_counted_once_on_its_first_day(
+    api: httpx.AsyncClient, signer: TokenSigner, read_model: MemoryReadModel
+) -> None:
+    # Feature 18 (#95): a field agent saw the waste again on 5 Dec and sent that observed_at.
+    read_model.save(
+        [
+            version("r", 1, bucket="low", observed=NOW - 3 * DAY),
+            version("r", 2, bucket="high", observed=NOW - DAY, updated=NOW - DAY),
+        ],
+        PollState(watermark=NOW, data_as_of=NOW),
+    )
+    whole = {"from": "2026-12-01T00:00:00Z", "to": "2026-12-06T00:00:00Z"}
+    body = (await _get(api, signer, "timeseries", interval="day", tz="UTC", **whole)).json()
+    assert [p["total"] for p in body["points"]] == [0, 0, 1, 0, 0]
+    assert body["points"][2]["by_bucket"]["low"] == 1  # 3 Dec, with its first bucket
+    after = {"from": "2026-12-04T00:00:00Z", "to": "2026-12-06T00:00:00Z"}
+    body = (await _get(api, signer, "timeseries", interval="day", tz="UTC", **after)).json()
+    assert [p["total"] for p in body["points"]] == [0, 0]
+    summary = (await _get(api, signer, "summary", **after)).json()
+    assert summary["reports"]["total"] == 0
+    assert summary["locations"]["total"] == 1
+
+
+@pytest.mark.anyio
 async def test_timeseries_uses_douala_midnight_by_default(
     api: httpx.AsyncClient, signer: TokenSigner, seeded: MemoryReadModel
 ) -> None:
