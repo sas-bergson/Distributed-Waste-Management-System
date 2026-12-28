@@ -140,6 +140,7 @@ Prometheus scrapes its own health plus all six core DWMS microservices on `dwms-
 | `requests` | `requests:8003` | `/metrics` | `obj3` | SPF collection request lifecycle |
 | `realtime` | `realtime:8004` | `/metrics` | `obj3` | WebSocket/SSE live updates |
 | `notifications` | `notifications:8005` | `/metrics` | `obj3` | Dispatch and status notifications |
+| `analytics` | `analytics:8006` | `/metrics` | `obj3` | Waste-volume and SLA analytics (Features 45 to 47) |
 
 ### Grafana Dashboard Panels (`DWMS Service Overview`)
 
@@ -292,7 +293,7 @@ When running the containers live, check `http://127.0.0.1:9090/-/healthy` and `h
 
 - **Backend `/metrics` pages not added yet:** Open service PRs do not expose `/metrics` yet, so `up` shows `0` (`DWMSServiceDown` fires) and the traffic/speed charts stay empty until each service team adds its `/metrics` counter page (`http_requests_total` and `http_request_duration_seconds_bucket`).
 - **Compose layout (`#145` vs `#97`):** Current config targets `#145` (`dwms-net`, `gateway:8000`, ports `8001` through `8005`). If `#97` (`dwms` network, `gateway:8080`) lands instead, `prometheus.yml` and both `compose.yml` files will be aligned in a follow-up.
-- **`analytics` service:** Features 45 to 47 (`analytics`) are not yet scraped; will be added once its port and `/metrics` endpoint are finalized.
+- **`analytics` service (`analytics:8006`):** Added to `prometheus.yml` and the Grafana `Service Up Status` panel per `#149` (`865ddc3`); live scraping still depends on aligning `dwms-net` (`#145`) vs `dwms` (`#97`).
 - **Alertmanager (email/Slack notifications):** Alert rules are evaluated in the Prometheus UI today; sending alerts out to email or chat is left as a follow-up.
 
 ## Related

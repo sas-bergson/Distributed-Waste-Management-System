@@ -16,7 +16,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "up{job=~\"gateway|locations|map|requests|realtime|notifications\"}",
+          "expr": "up{job=~\"gateway|locations|map|requests|realtime|notifications|analytics\"}",
           "legendFormat": "{{job}}"
         }
       ]
