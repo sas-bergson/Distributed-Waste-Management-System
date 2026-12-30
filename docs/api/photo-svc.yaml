@@ -1,0 +1,149 @@
+openapi: 3.1.0
+
+info:
+  title: DWMS Photo Service API
+  version: 1.0.0
+  description: |
+    API contract for the Distributed Waste Management System
+    photo service.
+
+    This specification documents authenticated user photo uploads.
+    Uploaded images are stored in AWS S3.
+
+servers:
+  - url: /
+    description: API hosted on the current server.
+
+tags:
+  - name: Photos
+    description: User profile photo operations.
+
+paths:
+  /v1/api/photos/upload:
+    post:
+      operationId: uploadUserPhoto
+      summary: Upload a user profile photo
+      description: |
+        Uploads a profile photo for the authenticated user.
+
+        The user identity is obtained from the verified JWT.
+        The client cannot specify another user's identity.
+
+        Supported formats are JPEG, PNG and WebP.
+        The maximum upload size is 5 MB.
+      tags:
+        - Photos
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required:
+                - file
+              properties:
+                file:
+                  type: string
+                  format: binary
+                  description: |
+                    Image file. Supported formats are JPEG,
+                    PNG and WebP. Maximum size is 5 MB.
+      responses:
+        '201':
+          description: Photo uploaded successfully.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PhotoUploadResponse'
+              example:
+                message: Photo uploaded successfully.
+                key: tenants/tenant-id/users/user-id/photos/photo.jpg
+
+        '400':
+          description: Missing file or invalid image.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+              example:
+                error:
+                  code: INVALID_IMAGE
+                  message: Unsupported image format.
+
+        '401':
+          description: Missing or invalid access token.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+              example:
+                error:
+                  code: INVALID_TOKEN
+                  message: The access token is invalid or expired.
+
+        '413':
+          description: Uploaded image exceeds the maximum size.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+              example:
+                error:
+                  code: FILE_TOO_LARGE
+                  message: Image exceeds the maximum size of 5 MB.
+
+        '500':
+          description: Unexpected photo upload failure.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+              example:
+                error:
+                  code: PHOTO_UPLOAD_FAILED
+                  message: The photo could not be uploaded.
+
+components:
+  securitySchemes:
+    BearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+
+  schemas:
+    PhotoUploadResponse:
+      type: object
+      additionalProperties: false
+      required:
+        - message
+        - key
+      properties:
+        message:
+          type: string
+          example: Photo uploaded successfully.
+        key:
+          type: string
+          description: Storage key of the uploaded photo.
+          example: tenants/tenant-id/users/user-id/photos/photo.jpg
+
+    ApiError:
+      type: object
+      additionalProperties: false
+      required:
+        - error
+      properties:
+        error:
+          type: object
+          additionalProperties: false
+          required:
+            - code
+            - message
+          properties:
+            code:
+              type: string
+              description: Machine-readable error code.
+            message:
+              type: string
+              description: Human-readable error message.
