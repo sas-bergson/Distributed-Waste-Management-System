@@ -375,3 +375,47 @@ def test_colliding_looking_tenants_do_not_replay_each_others_response() -> None:
         assert len(created) == 2
 
     asyncio.run(_run())
+
+
+def _identity_app(*, require_identity: bool) -> tuple[FastAPI, list[int]]:
+    app = FastAPI()
+    created: list[int] = []
+
+    @app.post("/reports", status_code=201)
+    async def create_report() -> dict[str, int]:
+        created.append(1)
+        return {"n": len(created)}
+
+    app.add_middleware(
+        IdempotencyMiddleware,
+        store=InMemoryIdempotencyStore(),
+        require_identity=require_identity,
+    )
+    return app, created
+
+
+def test_require_identity_refuses_unidentified_callers() -> None:
+    async def run() -> None:
+        app, created = _identity_app(require_identity=True)
+        transport = httpx.ASGITransport(app=app)
+        async with httpx.AsyncClient(transport=transport, base_url="http://t") as client:
+            resp = await client.post("/reports", headers={IDEMPOTENCY_HEADER: "key-anon-0001"})
+        assert resp.status_code == 401
+        assert resp.headers["content-type"].startswith("application/problem+json")
+        assert created == []
+
+    asyncio.run(run())
+
+
+def test_require_identity_is_off_by_default() -> None:
+    async def run() -> None:
+        app, created = _identity_app(require_identity=False)
+        transport = httpx.ASGITransport(app=app)
+        async with httpx.AsyncClient(transport=transport, base_url="http://t") as client:
+            first = await client.post("/reports", headers={IDEMPOTENCY_HEADER: "key-anon-0002"})
+            second = await client.post("/reports", headers={IDEMPOTENCY_HEADER: "key-anon-0002"})
+        assert first.status_code == 201
+        assert second.headers[REPLAYED_HEADER] == "true"
+        assert created == [1]
+
+    asyncio.run(run())

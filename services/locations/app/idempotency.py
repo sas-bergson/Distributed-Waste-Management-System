@@ -359,11 +359,16 @@ class RedisIdempotencyStore:
         return bool(await self._redis.eval(_LUA_EXTEND, 1, storage_key, token, lock_ttl_seconds))
 
 
+ANONYMOUS_ACTOR = "anonymous"
+
+
 def default_jwt_scope_resolver(request: Request) -> tuple[str, str]:
     """Extract (tenant_id, sub) from verified request.state.user or JWT claims for key scoping."""
     user = getattr(request.state, "user", None)
     if user is not None:
-        return str(getattr(user, "tenant_id", "default")), str(getattr(user, "sub", "anonymous"))
+        return str(getattr(user, "tenant_id", "default")), str(
+            getattr(user, "sub", ANONYMOUS_ACTOR)
+        )
 
     auth_header = request.headers.get("authorization", "")
     if auth_header.lower().startswith("bearer "):
@@ -375,11 +380,11 @@ def default_jwt_scope_resolver(request: Request) -> tuple[str, str]:
                     base64.urlsafe_b64decode(padded.encode("ascii")).decode("utf-8")
                 )
                 tenant = str(claims.get("tenant_id") or "default")
-                actor = str(claims.get("sub") or "anonymous")
+                actor = str(claims.get("sub") or ANONYMOUS_ACTOR)
                 return tenant, actor
             except (ValueError, UnicodeDecodeError, json.JSONDecodeError):
                 pass
-    return "default", "anonymous"
+    return "default", ANONYMOUS_ACTOR
 
 
 def _problem_response(
@@ -419,8 +424,13 @@ class IdempotencyMiddleware:
         methods: frozenset[str] = frozenset({"POST"}),
         scope_resolver: Callable[[Request], tuple[str, str]] = default_jwt_scope_resolver,
         lock_refresh_seconds: float | None = None,
+        require_identity: bool = False,
     ) -> None:
         self._app = app
+        # When True, a request whose caller cannot be identified is refused with 401 instead of
+        # falling into the shared ("default", "anonymous") scope, where two unrelated clients
+        # that pick the same key would replay each other's responses.
+        self._require_identity = require_identity
         self._store = store
         self._ttl_seconds = ttl_seconds
         self._lock_ttl_seconds = lock_ttl_seconds
@@ -465,6 +475,16 @@ class IdempotencyMiddleware:
         raw_body = await self._read_body(receive)
         payload_hash = compute_payload_hash(raw_body)
         tenant_id, actor_id = self._scope_resolver(Request(scope))
+        if self._require_identity and actor_id == ANONYMOUS_ACTOR:
+            resp = _problem_response(
+                401,
+                "unauthorized",
+                "Unauthorized",
+                path,
+                "Idempotent requests must identify the caller.",
+            )
+            await resp(scope, receive, send)
+            return
         storage_key = build_storage_key(
             tenant_id=tenant_id,
             actor_id=actor_id,
